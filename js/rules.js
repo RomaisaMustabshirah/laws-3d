@@ -9,6 +9,9 @@
 //            wind                            → push along +x (negative = the other way), adds up
 //            reverse, dark, fog, invert      → true   (invert = the camera turns upside down)
 //            kill, restart                   → true   (restart = sent back to the start, no death)
+//            spawn: wraith | spitter | sentinel  → summons a cursed spirit (see enemies.js)
+//                   with "always" it haunts every life; triggered, each firing summons one more,
+//                   and a number in "for" is how many seconds it lasts
 //            becomes: { <color>: <behaviour> }  e.g. { "red": "lava" }
 //                     behaviours: solid | lava | bouncy | ice | ghost | drift
 //
@@ -22,7 +25,18 @@ import { COLORS, BEHAVIOURS } from './level.js';
 
 const MULT_KEYS = ['gravity', 'speed', 'jump', 'size'];
 const FLAG_KEYS = ['reverse', 'dark', 'fog', 'invert', 'kill', 'restart'];
-const INSTANT_KEYS = ['kill', 'restart'];   // happen once when fired, never stack
+const INSTANT_KEYS = ['kill', 'restart', 'spawn'];   // happen once when fired, never stack
+// Cursed spirits, ranked by grade: 1 is the most dangerous.
+export const SPIRITS = {
+  wraith: { name: 'Wraith', grade: 1, about: 'hunts the runner through the air' },
+  spitter: { name: 'Spitter', grade: 2, about: 'a floating eye that spits cursed orbs' },
+  sentinel: { name: 'Sentinel', grade: 3, about: 'a stone guardian that patrols an island — stomp it' },
+};
+export const ENEMY_TYPES = Object.keys(SPIRITS);
+export function spiritTitle(type) {
+  const s = SPIRITS[type];
+  return s ? `Grade ${s.grade} ${s.name}` : type;
+}
 const TARGETS = ['runner', 'tiles', 'world'];
 
 // Final limits after all rules stack, so the game always stays playable-ish.
@@ -91,6 +105,9 @@ export function validateRule(raw) {
         clean.wind = Math.max(-3, Math.min(3, n));
       } else if (FLAG_KEYS.includes(k)) {
         if (v) clean[k] = true;
+      } else if (k === 'spawn') {
+        if (!ENEMY_TYPES.includes(v)) errors.push(`Unknown spirit "${v}". Try ${ENEMY_TYPES.join(', ')}.`);
+        else clean.spawn = v;
       } else if (k === 'becomes') {
         if (!v || typeof v !== 'object') { errors.push('"becomes" must be { color: behaviour }.'); continue; }
         const map = {};
@@ -196,6 +213,7 @@ export class RuleEngine {
       if (rule.for === 'permanent') rule.stack++;
       else this.timed.push({ rule, left: rule.for });
     }
+    if (rule.do.spawn) actions.push({ type: 'spawn', rule, enemy: rule.do.spawn });
     if (rule.do.kill) actions.push({ type: 'kill', rule });
     else if (rule.do.restart) actions.push({ type: 'restart', rule });
     return actions;
@@ -279,6 +297,8 @@ export function summarize(rule) {
       for (const [c, b] of Object.entries(v)) parts.push(`${c}→${b}`);
     } else if (k === 'wind') {
       parts.push(`wind ${v > 0 ? '+' : ''}${v}`);
+    } else if (k === 'spawn') {
+      parts.push(`summon ${spiritTitle(v)}`);
     } else if (typeof v === 'number') {
       parts.push(`${k} ×${v}`);
     } else {

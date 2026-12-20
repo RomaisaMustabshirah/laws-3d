@@ -23,6 +23,12 @@ export const PRESETS = [
   { text: 'Whoever touches red is sent home.', when: 'touch:red', target: 'runner', do: { restart: true }, for: 'permanent' },
   { text: 'Every 20 seconds, everyone goes home.', when: 'every:20', target: 'runner', do: { restart: true }, for: 'permanent' },
 
+  // ---- cursed spirits ----
+  { text: 'A wraith hunts whoever runs.', when: 'always', target: 'world', do: { spawn: 'wraith' }, for: 'permanent' },
+  { text: 'Every 15 seconds, a sentinel rises ahead.', when: 'every:15', target: 'world', do: { spawn: 'sentinel' }, for: 'permanent' },
+  { text: 'Touching blue wakes a spitter for 12 seconds.', when: 'touch:blue', target: 'world', do: { spawn: 'spitter' }, for: 12 },
+  { text: 'Whoever stands still for two seconds is noticed.', when: 'standstill:2', target: 'world', do: { spawn: 'wraith' }, for: 8 },
+
   // ---- a contradiction: add "Red is lava." first, then this one overrules it ----
   { text: 'Red is merciful: it bounces instead.', when: 'always', target: 'tiles', do: { becomes: { red: 'bouncy' } }, for: 'permanent' },
 ];

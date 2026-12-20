@@ -201,9 +201,11 @@ function buildRule() {
   const doo = {};
   if (eff in NUMBER_EFFECTS) doo[eff] = Number($('b-value').value);
   else if (eff === 'becomes') doo.becomes = { [$('b-color').value]: $('b-behaviour').value };
+  else if (eff.startsWith('spawn-')) doo.spawn = eff.slice(6);
   else doo[eff] = true;
 
-  const target = eff === 'becomes' ? 'tiles' : ['wind', 'dark', 'fog', 'invert'].includes(eff) ? 'world' : 'runner';
+  const target = eff === 'becomes' ? 'tiles'
+    : ['wind', 'dark', 'fog', 'invert'].includes(eff) || eff.startsWith('spawn-') ? 'world' : 'runner';
   const dur = $('b-for').value === 'seconds' ? Number($('b-for-sec').value) || 5 : 'permanent';
   return { text: $('b-text').value.trim(), when, target, do: doo, for: dur };
 }

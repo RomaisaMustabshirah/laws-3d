@@ -62,13 +62,27 @@ Three.js and the QR code library are bundled in `vendor/`, so it works offline.
 |---|---|
 | `when` | `always`, `jump`, `land`, `standstill:<sec>`, `touch:<color>`, `every:<sec>` |
 | `target` | `runner`, `tiles`, `world` |
-| `do` | `gravity`, `speed`, `jump`, `size` (multipliers; negative gravity flips it) · `wind` (push along +x, negative = other way) · `reverse`, `dark`, `fog`, `invert` (camera upside down) · `kill`, `restart` (sent back to start, not a death) · `becomes: { <color>: solid \| lava \| bouncy \| ice \| ghost \| drift }` |
+| `do` | `spawn` (`wraith` \| `spitter` \| `sentinel`) · `gravity`, `speed`, `jump`, `size` (multipliers; negative gravity flips it) · `wind` (push along +x, negative = other way) · `reverse`, `dark`, `fog`, `invert` (camera upside down) · `kill`, `restart` (sent back to start, not a death) · `becomes: { <color>: solid \| lava \| bouncy \| ice \| ghost \| drift }` |
 | `for` | `"permanent"` or seconds (0.5–30) |
 
 Triggered permanent rules **stack**: "every jump makes you smaller" shrinks you a little more each jump,
 until you die and the stack resets. Rules themselves are never removed.
 
 Colors: `gray`, `red`, `blue`, `green`.
+
+**Cursed spirits** (`spawn`): laws can summon enemies. With `always` the spirit haunts every life; with a
+trigger, each firing summons one more (at most 8 at once), and a number in `for` is how many seconds it lasts.
+
+Spirits are ranked by grade — Grade 1 is the most dangerous.
+
+| Spirit (`spawn` value) | What it does | How to survive |
+|---|---|---|
+| **Grade 1 Wraith** (`wraith`) | floats through the air and slowly hunts the runner | keep moving — it can't be stomped |
+| **Grade 2 Spitter** (`spitter`) | a floating eye over an island that spits cursed orbs | dodge the orbs, or stomp it |
+| **Grade 3 Sentinel** (`sentinel`) | a stone guardian patrolling the next island ahead | jump on its head to banish it |
+
+If a spirit kills the runner, the author of the law that summoned it earns **+15**. Spirits standing on an
+island vanish if a law turns that island to lava or ghost.
 
 **Contradictions:** when two permanent rules give the same color different behaviours, the newer law
 overrules the older one. The rulebook crosses the old law out and says which rule replaced it, and the
@@ -125,6 +139,7 @@ laws/
     ├── world.js     Three.js scene, lights, blocks, how each rule looks
     ├── fx.js        sky, abyss, the Arbiter's eye, flames, ash, stone texture
     ├── hero.js      the hooded runner and its animation
+    ├── enemies.js   cursed spirits: wraith, spitter, sentinel (+ orbs, stomping)
     ├── level.js     3D stage layouts and block behaviour
     ├── runner.js    movement, gravity, box collisions
     ├── rules.js     rule grammar, validation, engine
@@ -136,5 +151,14 @@ laws/
 
 ## Inspiration
 
-The rule-adding structure is inspired by the Culling Game arc of *Jujutsu Kaisen*, where players
-spend points to add permanent rules to the game they are trapped in.
+Laws is inspired by the **Culling Game** arc of *Jujutsu Kaisen* by Gege Akutami, in which players earn
+points and spend them to add permanent rules to the game they are trapped in — rules that others then
+exploit. Laws turns that idea into a live crowd game: the audience are the players, the rulebook is shared,
+and the world they write is one a single runner has to survive.
+
+What carries over: points for adding rules, rules that never go away, a game master that may reject or
+amend a rule that would end the game, colonies, and losing your power if your score stands still.
+Everything else — the world, the Arbiter, the spirits, the runner, the art — is original.
+
+Laws is a fan-inspired student project and is not affiliated with or endorsed by the creator or publishers
+of *Jujutsu Kaisen*.

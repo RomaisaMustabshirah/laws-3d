@@ -3,10 +3,11 @@
 import * as THREE from '../vendor/three.module.js';
 import { buildLevel, LEVELS, updateDrift, COLONIES } from './level.js';
 import { Runner, PHYS } from './runner.js';
-import { RuleEngine } from './rules.js';
+import { RuleEngine, spiritTitle } from './rules.js';
 import { World } from './world.js';
 import { UI } from './ui.js';
 import { Crowd } from './crowd.js';
+import { Enemies } from './enemies.js';
 
 const ROUND_SECONDS = 90;
 
@@ -32,6 +33,7 @@ const hud = {
 };
 
 const world = new World(canvas);
+const enemies = new Enemies(world);
 const engine = new RuleEngine();
 
 const state = {
@@ -62,6 +64,9 @@ function addRule(raw, author = null) {
   const before = engine.overruled();
   const result = engine.add(raw, author);
   if (result.ok) {
+    // an "always" summoning: the spirit appears at once and haunts every life after
+    const r = result.rule;
+    if (r.trig.type === 'always' && r.do.spawn) enemies.spawn(r.do.spawn, r, state.level, state.runner, null, true);
     const after = engine.overruled();
     // rules this new law just overruled
     result.overrules = [...after.keys()].filter((id) => !before.has(id) && after.get(id).by === result.rule.id);
@@ -80,6 +85,7 @@ const ui = new UI({
   onSubmit: (raw) => addRule(raw, null),
   onClearRules() {
     engine.clear();
+    enemies.reset(state.level, engine.rules, state.runner);
     ui.renderRules(engine.rules, engine.overruled());
     crowd.pushRulebook(engine.rules, engine.overruled());
   },
@@ -132,6 +138,7 @@ function loadStage(index) {
   else state.runner = new Runner(state.level);
   world.loadLevel(state.level);
   engine.resetLife();
+  enemies.reset(state.level, engine.rules, state.runner);
   state.timeLeft = ROUND_SECONDS;
   state.phase = 'playing';
   cam.yaw = 0;
@@ -145,6 +152,7 @@ function killRunner(reason) {
   state.deaths++;
   state.runner.respawn();
   engine.resetLife();
+  enemies.reset(state.level, engine.rules, state.runner);
   cam.yaw = 0;
   cam.facing = Math.PI;
   if (reason) showBanner('ENFORCED', reason, 2.2);
@@ -215,6 +223,13 @@ function handleActions(actions) {
       killRunner(`Rule ${a.rule.id}: ${a.rule.text}`);
       return true;
     }
+    if (a.type === 'spawn') {
+      // a triggered summoning: one more spirit; a number in "for" is how long it lasts
+      const life = a.rule.for === 'permanent' ? null : a.rule.for;
+      if (enemies.spawn(a.enemy, a.rule, state.level, state.runner, life)) {
+        showToast(`A ${spiritTitle(a.enemy)} answers Rule ${a.rule.id}`);
+      }
+    }
     if (a.type === 'restart') {
       rewardLaw(a.rule, 'sent home');
       // sent home: not a death, and the runner keeps what the rules did to it
@@ -265,7 +280,22 @@ function update(dt) {
     }
     if (handleActions(engine.handle(ev))) return;
   }
-  handleActions(engine.update(dt, state.runner));
+  if (handleActions(engine.update(dt, state.runner))) return;
+
+  // cursed spirits
+  for (const ev of enemies.update(dt, state.runner, state.mods, state.level)) {
+    if (ev.type === 'banish') {
+      state.runner.vel[1] = 9;                     // bounce off its head
+      world.onRunnerEvent({ type: 'jump' });
+      showToast(`Banished a ${spiritTitle(ev.enemy.type)}!`);
+    }
+    if (ev.type === 'kill') {
+      const who = spiritTitle(ev.enemy.type);
+      if (ev.rule) rewardLaw(ev.rule, `summoned the ${who} that struck down`);
+      killRunner(ev.rule ? `Rule ${ev.rule.id}: a ${who} took the runner` : `A ${who} took the runner`);
+      return;
+    }
+  }
 }
 
 // The camera always swings round to sit behind the way the runner is facing.
@@ -371,4 +401,4 @@ cam.target.set(...state.runner.pos);
 requestAnimationFrame(frame);
 
 // Handy in the browser console while developing: laws.engine.rules, laws.state …
-window.laws = { engine, state, PHYS, world, cam, crowd };
+window.laws = { engine, state, PHYS, world, cam, crowd, enemies };
