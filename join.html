@@ -8,14 +8,70 @@
   <link rel="stylesheet" href="phone.css" />
 </head>
 <body>
-  <!-- ---------------- join screen ---------------- -->
-  <section id="screen-join" class="screen">
-    <h1>LAWS</h1>
-    <p class="tagline">Write the rules someone else has to live by.</p>
-    <label for="name">Your name</label>
-    <input id="name" maxlength="16" autocomplete="nickname" placeholder="e.g. Romaisa" />
-    <button id="join-btn">Enter the game</button>
-    <p id="join-status" class="status"></p>
+  <!-- ---------------- the gate: an entry decree ---------------- -->
+  <section id="screen-join" class="gate">
+    <header class="gate-head">
+      <p class="gate-kicker">Culling · entry decree</p>
+      <h1 class="gate-title">Laws</h1>
+      <span class="hanko" aria-hidden="true">法</span>
+      <p class="gate-line">Whoever enters is bound by what the others write.</p>
+    </header>
+
+    <!-- this phone has played before -->
+    <div id="welcome" class="sheet hidden">
+      <p class="sheet-label">Returning runner</p>
+      <p id="wb-name" class="sheet-name"></p>
+      <dl class="ledger">
+        <dt>Points held</dt><dd id="wb-points">0</dd>
+        <dt>Deepest stage</dt><dd id="wb-stage">1</dd>
+        <dt>Return code</dt><dd><span id="wb-code" class="seal-code"></span></dd>
+      </dl>
+      <button id="wb-go" class="stamp">Continue</button>
+      <button id="wb-other" class="textlink">Not you? Enter as someone new</button>
+    </div>
+
+    <div id="pact" class="sheet">
+      <div id="form-new">
+        <p class="sheet-label">New runner</p>
+        <ol class="clauses">
+          <li>
+            <label for="name">Write your name. No two runners share one.</label>
+            <input id="name" maxlength="16" autocomplete="nickname" placeholder="your name" />
+          </li>
+          <li class="later">
+            <label for="email">Email <em>(later, once Laws goes online)</em></label>
+            <input id="email" type="email" disabled placeholder="not yet" />
+          </li>
+          <li>
+            <span class="clause-text">You start with 20 points. Your laws bind every runner, you included.
+            Clear stages, or let your laws strike runners down, to earn more.</span>
+          </li>
+        </ol>
+        <button id="join-btn" class="stamp">Enter</button>
+        <button id="tab-back" class="textlink">Been here before? Return with your code</button>
+      </div>
+
+      <div id="form-back" class="hidden">
+        <p class="sheet-label">Returning runner</p>
+        <ol class="clauses">
+          <li>
+            <label for="back-name">The name you entered with</label>
+            <input id="back-name" maxlength="16" autocomplete="nickname" placeholder="your name" />
+          </li>
+          <li>
+            <label for="back-code">Your four-letter return code</label>
+            <input id="back-code" class="code-in" maxlength="4" autocomplete="off" autocapitalize="characters"
+                   spellcheck="false" placeholder="····" />
+          </li>
+        </ol>
+        <button id="back-btn" class="stamp">Return</button>
+        <button id="tab-new" class="textlink">First time? Enter as a new runner</button>
+      </div>
+
+      <p id="join-status" class="status"></p>
+    </div>
+
+    <p class="gate-credit">Inspired by the Culling Game, Jujutsu Kaisen. Unofficial fan project.</p>
   </section>
 
   <!-- ---------------- player screen ---------------- -->
@@ -24,16 +80,22 @@
       <div>
         <div id="me-name"></div>
         <div id="me-colony"></div>
+        <div id="me-code" class="me-code"></div>
       </div>
       <div class="points"><span id="me-points">0</span><small>points</small></div>
     </header>
+    <div id="code-note" class="slip hidden">
+      <span id="code-note-code" class="seal-code"></span>
+      <p>Your return code. Keep it: with your name, it brings back your points and stage on another phone or a new link.</p>
+      <button id="code-note-ok" class="textlink">Kept it</button>
+    </div>
     <div id="sealed" class="banner bad hidden">Your powers are sealed. Earn a point to break the seal.</div>
     <div id="toast" class="banner hidden"></div>
 
-    <a id="run-btn" class="run-btn" href="/play">▶ Enter the Culling</a>
+    <a id="run-btn" class="run-btn" href="/play">Enter the Culling</a>
     <p class="hint">Run the course yourself. New stages earn points, and so do laws that strike other runners down. Most points leads.</p>
 
-    <h2>🏆 Leaderboard</h2>
+    <h2>Standings</h2>
     <div id="race"></div>
 
     <h2>Propose a law <small id="cost"></small></h2>

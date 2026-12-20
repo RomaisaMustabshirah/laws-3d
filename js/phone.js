@@ -18,6 +18,21 @@ function savePid(pid) {
 function loadPid() {
   try { return localStorage.getItem('laws-pid'); } catch (e) { return null; }
 }
+function forgetPid() {
+  try { localStorage.removeItem('laws-pid'); } catch (e) { /* private mode */ }
+}
+function enteredThisVisit() {
+  try { return sessionStorage.getItem('laws-entered') === '1'; } catch (e) { return false; }
+}
+function markEntered() {
+  try { sessionStorage.setItem('laws-entered', '1'); } catch (e) { /* private mode */ }
+}
+function codeSeen(code) {
+  try { return localStorage.getItem('laws-code-seen') === code; } catch (e) { return false; }
+}
+function markCodeSeen(code) {
+  try { localStorage.setItem('laws-code-seen', code); } catch (e) { /* private mode */ }
+}
 
 // ---------------------------------------------------------------- server calls
 async function post(path, body) {
@@ -35,31 +50,79 @@ function colonyOf(id) {
   return info.colonies.find((c) => c.id === id) || { name: '?', color: '#f5c542' };
 }
 
-// ---------------------------------------------------------------- join
+// ---------------------------------------------------------------- the gate
+function gateStatus(text, bad = true) {
+  $('join-status').textContent = text;
+  $('join-status').className = bad ? 'status bad' : 'status good';
+}
+
+function showTab(which) {
+  $('form-new').classList.toggle('hidden', which !== 'new');
+  $('form-back').classList.toggle('hidden', which !== 'back');
+  gateStatus('');
+  $(which === 'new' ? 'name' : 'back-name').focus();
+}
+
 async function join() {
   const name = $('name').value.trim();
-  if (!name) {
-    $('join-status').textContent = 'Type a name first.';
-    $('join-status').className = 'status bad';
-    return;
-  }
+  if (!name) return gateStatus('Type a name first.');
   $('join-btn').disabled = true;
   try {
     const data = await post('/api/join', { name });
     savePid(data.player.pid);
     enter(data);
   } catch (e) {
-    $('join-status').textContent = e.message;
-    $('join-status').className = 'status bad';
+    gateStatus(e.message);
+    if (/already in the Culling/.test(e.message)) $('back-name').value = name;
+  } finally {
     $('join-btn').disabled = false;
   }
 }
 
+async function comeBack() {
+  const name = $('back-name').value.trim();
+  const code = $('back-code').value.replace(/\s/g, '').toUpperCase();
+  if (!name || code.length < 4) return gateStatus('Type your name and your 4-letter code.');
+  $('back-btn').disabled = true;
+  try {
+    const data = await post('/api/resume', { name, code });
+    savePid(data.player.pid);
+    markCodeSeen(data.player.code);       // they clearly know it
+    enter(data);
+  } catch (e) {
+    gateStatus(e.message);
+  } finally {
+    $('back-btn').disabled = false;
+  }
+}
+
+function showWelcome(data) {
+  const p = data.player;
+  $('wb-name').textContent = p.name;
+  $('wb-points').textContent = p.points;
+  $('wb-stage').textContent = Math.max(1, p.best);
+  $('wb-code').textContent = p.code;
+  $('welcome').classList.remove('hidden');
+  $('pact').classList.add('hidden');
+  $('wb-go').onclick = () => enter(data);
+  $('wb-other').onclick = () => {
+    forgetPid();
+    $('welcome').classList.add('hidden');
+    $('pact').classList.remove('hidden');
+    showTab('new');
+  };
+}
+
 function enter(data) {
   me = data.player;
+  markEntered();
   $('screen-join').classList.add('hidden');
   $('screen-play').classList.remove('hidden');
   renderMe();
+  if (!codeSeen(me.code)) {
+    $('code-note-code').textContent = me.code;
+    $('code-note').classList.remove('hidden');
+  }
   renderRules(data.rulebook || []);
   renderColonies(data.colonies || []);
   renderRace(data.race || []);
@@ -105,6 +168,7 @@ function renderMe() {
   document.documentElement.style.setProperty('--colony', c.color);
   $('me-name').textContent = me.name;
   $('me-colony').textContent = `${c.name} colony`;
+  $('me-code').textContent = me.code ? `return code ${me.code}` : '';
   $('me-points').textContent = me.points;
   $('sealed').classList.toggle('hidden', !me.frozen);
   $('cost').textContent = `(costs ${info.cost} points)`;
@@ -348,12 +412,28 @@ async function start() {
   updatePreview();
   $('join-btn').addEventListener('click', join);
   $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+  $('back-btn').addEventListener('click', comeBack);
+  $('back-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') comeBack(); });
+  $('back-code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); });
+  $('tab-new').addEventListener('click', () => showTab('new'));
+  $('tab-back').addEventListener('click', () => showTab('back'));
+  $('code-note-ok').addEventListener('click', () => {
+    markCodeSeen(me.code);
+    $('code-note').classList.add('hidden');
+  });
   $('propose-btn').addEventListener('click', propose);
 
   const pid = loadPid();
   if (pid) {
     const res = await fetch(`/api/me?pid=${encodeURIComponent(pid)}`).catch(() => null);
-    if (res && res.ok) enter(await res.json());
+    if (res && res.ok) {
+      const data = await res.json();
+      // already through the gate this visit (e.g. back from running): skip the welcome card
+      if (enteredThisVisit()) enter(data);
+      else showWelcome(data);
+    } else if (res && res.status === 404) {
+      forgetPid();                        // this phone's runner is gone (e.g. the save was deleted)
+    }
   }
 }
 

@@ -61,7 +61,7 @@ the internet, and slow connections play fine.
 
 `python -m http.server` still runs the game on its own, without the crowd.
 
-Three.js and the QR code library are bundled in `vendor/`, so it works offline.
+Three.js, the QR code library and the fonts (Yuji Syuku and Shippori Mincho, SIL Open Font License) are bundled in `vendor/`, so it works offline.
 
 ## Controls
 
@@ -202,6 +202,18 @@ island on the course belongs to one of them (its outline glows in that colony's 
 Phones can pick from the quick picks or build their own law (*when* → *then* → *for how long*). Laws are
 checked on the phone first, then judged by the game's rule engine — the game is always the authority.
 **New game** on the game screen resets everyone's points.
+
+## Entering and saving progress
+
+Phones open on **the gate**: *Enter the World of Laws*. A new runner types a name (names are unique) and gets a
+4-letter **return code**, shown once on a card and always in the header. Progress (points, deepest stage,
+colony) is saved to `saves/players.json` every few seconds and when the server stops, so it survives a restart.
+
+- **Same phone:** a *Welcome back* card shows your points, stage and code, then *Continue*.
+- **Another phone, or a new `--online` link:** *I've been here before* → your name + return code.
+- **Starting completely fresh:** stop the server and delete the `saves` folder.
+
+Email accounts are planned for when Laws is hosted online; the field is on the gate, marked *coming soon*.
 
 ## Structure
 

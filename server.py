@@ -28,6 +28,9 @@ from urllib.parse import parse_qs, urlparse
 
 PORT = int(os.environ.get("LAWS_PORT", "8000"))
 ROOT = os.path.dirname(os.path.abspath(__file__))
+SAVE_FILE = os.path.join(ROOT, "saves", "players.json")   # progress survives a restart
+CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"         # no 0/O or 1/I/L to mix up
+SAVED_FIELDS = ("pid", "code", "name", "colony", "points", "earned", "stage", "best", "best_at", "deaths")
 
 PROPOSE_COST = 20       # points a law costs
 START_POINTS = 20       # everyone can afford one law straight away
@@ -57,6 +60,78 @@ feed = []               # recent happenings, newest last
 round_no = 0
 clients = []            # list of {"q": Queue, "role": "host"|"phone", "pid": str|None}
 public_url = os.environ.get("LAWS_PUBLIC_URL", "").rstrip("/")   # set by --online, or by hand
+
+
+# ----------------------------------------------------------------- saving progress
+def new_code():
+    """A short return code: with your name it brings your runner back on any phone or link."""
+    taken = {p.get("code") for p in players.values()}
+    while True:
+        code = "".join(secrets.choice(CODE_LETTERS) for _ in range(4))
+        if code not in taken:
+            return code
+
+
+def name_key(name):
+    return name.casefold()
+
+
+def find_by_name(name):
+    key = name_key(name)
+    return next((p for p in players.values() if name_key(p["name"]) == key), None)
+
+
+def save_snapshot():
+    """The part of every player worth keeping. Caller holds the lock."""
+    return [{k: p[k] for k in SAVED_FIELDS} for p in players.values()]
+
+
+def write_save(snapshot):
+    os.makedirs(os.path.dirname(SAVE_FILE), exist_ok=True)
+    tmp = SAVE_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"version": 1, "players": snapshot}, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, SAVE_FILE)      # never leaves a half-written file behind
+
+
+def load_save():
+    if not os.path.exists(SAVE_FILE):
+        return 0
+    try:
+        with open(SAVE_FILE, encoding="utf-8") as f:
+            saved = json.load(f).get("players", [])
+    except (OSError, ValueError) as e:
+        print(f"  couldn't read {SAVE_FILE} ({e}); starting fresh")
+        return 0
+    for d in saved:
+        if not isinstance(d, dict) or not d.get("pid") or not d.get("name"):
+            continue
+        p = {"pid": str(d["pid"]), "name": str(d["name"])[:16], "colony": int(d.get("colony", 0)) % len(COLONIES),
+             "points": int(d.get("points", START_POINTS)), "earned": int(d.get("earned", 0)),
+             "stage": int(d.get("stage", 0)), "best": int(d.get("best", 0)),
+             "best_at": float(d.get("best_at", 0.0)), "deaths": int(d.get("deaths", 0)),
+             "frozen": False, "pending": False, "last_change": 0, "last_seen": 0.0}
+        if find_by_name(p["name"]):
+            continue
+        p["code"] = str(d.get("code") or "") or new_code()
+        players[p["pid"]] = p
+    return len(players)
+
+
+def save_loop():
+    """Write progress to disk every few seconds, but only when something changed."""
+    last = None
+    while True:
+        time.sleep(3)
+        with lock:
+            snapshot = save_snapshot()
+        text = json.dumps(snapshot)
+        if text != last:
+            try:
+                write_save(snapshot)
+                last = text
+            except OSError as e:
+                print(f"  couldn't save progress: {e}")
 
 
 # ----------------------------------------------------------------- helpers
@@ -109,6 +184,7 @@ def own(p):
     """What a player may see about themselves (includes their secret pid)."""
     return {
         "pid": p["pid"],
+        "code": p["code"],
         "name": p["name"],
         "colony": p["colony"],
         "points": p["points"],
@@ -374,6 +450,7 @@ class Handler(SimpleHTTPRequestHandler):
         routes = {
             "/api/join": self.join,
             "/api/propose": self.propose,
+            "/api/resume": self.resume,
             "/api/host/verdict": self.verdict,
             "/api/host/award": self.award,
             "/api/host/rulebook": self.set_rulebook,
@@ -390,13 +467,18 @@ class Handler(SimpleHTTPRequestHandler):
         return fn(body)
 
     def join(self, body):
-        name = " ".join(str(body.get("name", "")).split())[:16] or "Player"
+        name = " ".join(str(body.get("name", "")).split())[:16]
+        if not name:
+            return self.json_out({"error": "Type a name first."}, 400)
         with lock:
+            if find_by_name(name):
+                return self.json_out({"error": f"{name} is already in the Culling. If that's you, choose "
+                                               "\"I've been here before\" and use your return code."}, 409)
             # put the newcomer in the smallest colony
             sizes = [sum(1 for p in players.values() if p["colony"] == c["id"]) for c in COLONIES]
             colony = sizes.index(min(sizes))
             pid = secrets.token_urlsafe(9)
-            p = {"pid": pid, "name": name, "colony": colony, "points": START_POINTS, "earned": 0,
+            p = {"pid": pid, "code": new_code(), "name": name, "colony": colony, "points": START_POINTS, "earned": 0,
                  "frozen": False, "pending": False, "last_change": round_no,
                  "stage": 0, "best": 0, "best_at": 0.0, "deaths": 0, "last_seen": 0.0}
             players[pid] = p
@@ -406,6 +488,18 @@ class Handler(SimpleHTTPRequestHandler):
             print(f"  + {name} joined {COLONIES[colony]['name']}")
             return self.json_out({"player": own(p), "rulebook": public_rulebook(pid), "colonies": colony_scores(),
                                   "race": race_board()})
+
+    def resume(self, body):
+        """A returning runner: name + return code bring back their points and stage, on any phone or link."""
+        name = " ".join(str(body.get("name", "")).split())[:16]
+        code = "".join(str(body.get("code", "")).split()).upper()[:8]
+        with lock:
+            p = find_by_name(name) if name else None
+            if not p or not code or not secrets.compare_digest(p["code"], code):
+                return self.json_out({"error": "No runner with that name and code."}, 404)
+            print(f"  ↺ {p['name']} returned")
+            return self.json_out({"player": own(p), "rulebook": public_rulebook(p["pid"]),
+                                  "colonies": colony_scores(), "race": race_board()})
 
     def propose(self, body):
         pid = body.get("pid")
@@ -642,9 +736,14 @@ class Handler(SimpleHTTPRequestHandler):
 def main():
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     server.daemon_threads = True
+    with lock:
+        n = load_save()
     threading.Thread(target=race_loop, daemon=True).start()
+    threading.Thread(target=save_loop, daemon=True).start()
     print()
     print("  LAWS crowd server")
+    if n:
+        print(f"  Progress    : {n} runner{'s' if n != 1 else ''} loaded from saves/players.json")
     tunnel = start_tunnel() if "--online" in sys.argv else None
     print(f"  Game screen : http://localhost:{PORT}")
     if public_url:
@@ -657,6 +756,12 @@ def main():
         server.serve_forever()
     except KeyboardInterrupt:
         print("\n  stopped")
+        with lock:
+            snapshot = save_snapshot()
+        try:
+            write_save(snapshot)
+        except OSError:
+            pass
         server.server_close()
         if tunnel:
             tunnel.terminate()
