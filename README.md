@@ -61,6 +61,15 @@ uses it automatically. The link changes each time you start the server. Anyone w
 so share it only with your players. Each phone runs its own world, so only laws and scores travel over
 the internet, and slow connections play fine.
 
+Cloudflare's free links can't stream live updates (Server-Sent Events), so phones on the online link
+automatically ask the server for updates once a second instead (`js/live.js`, `/api/poll`). On the same
+Wi-Fi they stream as before. Both kinds of player play in the same game and see each other.
+
+**How many players:** the server was load-tested with 200 simulated players updating every second with
+no failures (median 84 ms; 100 players: median 24 ms). In practice the limits are elsewhere: a home Wi-Fi
+router is comfortable with roughly 20–40 phones, and a free Cloudflare link allows 200 requests in flight at
+once, which suits about 100 players. The leaderboard sent out shows the top 20; everyone also sees their own rank.
+
 `python -m http.server` still runs the game on its own, without the crowd.
 
 Three.js, the QR code library and the fonts (Yuji Syuku and Shippori Mincho, SIL Open Font License) are bundled in `vendor/`, so it works offline.

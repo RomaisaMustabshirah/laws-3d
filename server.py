@@ -262,8 +262,12 @@ def leaderboard_order():
     return sorted(players.values(), key=lambda p: (-p["points"], -p["best"], p["best_at"] or 1e12))
 
 
+RACE_BOARD_SIZE = 20   # the leaderboard sent out shows the top 20; everyone also gets their own rank
+
+
 def race_board():
-    """The leaderboard everyone sees: ranked by points, with each player's deepest stage."""
+    """The leaderboard everyone sees: ranked by points, with each player's deepest stage. Top 20 only,
+    so a big crowd doesn't send every phone every player twice a second."""
     now = time.time()
     return [{
         "name": p["name"],
@@ -274,7 +278,7 @@ def race_board():
         "time": round(p["best_at"], 1),
         "deaths": p["deaths"],
         "running": now - p["last_seen"] < 8,
-    } for p in leaderboard_order()]
+    } for p in leaderboard_order()[:RACE_BOARD_SIZE]]
 
 
 def colony_scores():
@@ -317,6 +321,25 @@ def push_player(p):
     send({"type": "you", "player": own(p)}, pid=p["pid"])
 
 
+def greet(client):
+    """The first messages a page gets when it starts listening. Caller holds the lock."""
+    q, role, pid = client["q"], client["role"], client["pid"]
+    if role == "host":
+        q.put(json.dumps({"type": "hello", "players": [public(p) for p in players.values()],
+                          "colonies": colony_scores(), "feed": feed[-10:], "race": race_board()}))
+        print("  game screen connected")
+    else:
+        q.put(json.dumps({"type": "scores", "colonies": colony_scores(),
+                          "players": [public(p) for p in players.values()]}))
+        q.put(json.dumps({"type": "rulebook", "rules": public_rulebook(pid)}))
+        q.put(json.dumps({"type": "race", "board": race_board()}))
+        if pid in players:
+            q.put(json.dumps({"type": "you", "player": own(players[pid])}))
+
+
+POLL_TIMEOUT = 20   # a page that stops asking for updates this long is forgotten
+
+
 def race_loop():
     """Send the leaderboard at most twice a second, and only when it changed —
     so many runners and points changing don't flood every phone."""
@@ -325,6 +348,8 @@ def race_loop():
     while True:
         time.sleep(0.5)
         with lock:
+            now = time.time()
+            clients[:] = [c for c in clients if not c.get("cid") or now - c.get("seen", now) < POLL_TIMEOUT]
             board = race_board()
             snapshot = json.dumps([(r["name"], r["points"], r["best"], r["running"]) for r in board])
             if snapshot != last or race_dirty:
@@ -336,7 +361,9 @@ def race_loop():
 
 
 def push_scores():
-    send({"type": "scores", "colonies": colony_scores(), "players": [public(p) for p in players.values()]})
+    colonies = colony_scores()
+    send({"type": "scores", "colonies": colonies, "players": [public(p) for p in players.values()]}, role="host")
+    send({"type": "scores", "colonies": colonies}, role="phone")    # phones only show the colonies
 
 
 # ----------------------------------------------------------------- request handling
@@ -359,7 +386,10 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass             # the page went away mid-answer (closed, or a phone lost signal)
 
     def json_in(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -411,11 +441,40 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.json_out({"error": "unknown player"}, 404)
                 return self.json_out({"player": own(p), "rulebook": public_rulebook(pid), "colonies": colony_scores(),
                                       "race": race_board()})
+        if url.path == "/api/poll":
+            return self.poll(parse_qs(url.query))
         if url.path == "/api/events":
             return self.events(parse_qs(url.query))
         if url.path.startswith("/api/"):
             return self.json_out({"error": "not found"}, 404)
         return super().do_GET()
+
+    def poll(self, qs):
+        """The same live updates as /api/events, collected by asking every second.
+        Used where a link can't stream events (Cloudflare's free quick tunnels buffer them)."""
+        cid = qs.get("cid", [""])[0]
+        with lock:
+            client = next((c for c in clients if c.get("cid") and c["cid"] == cid), None) if cid else None
+            if client is None:
+                role = "host" if qs.get("role", [""])[0] == "host" and self.is_local() else "phone"
+                client = {"q": queue.Queue(), "role": role, "pid": qs.get("pid", [None])[0],
+                          "cid": secrets.token_urlsafe(9)}
+                clients.append(client)
+                greet(client)
+            client["seen"] = time.time()
+            out = []
+            while True:
+                try:
+                    out.append(json.loads(client["q"].get_nowait()))
+                except queue.Empty:
+                    break
+            # only the newest leaderboard, scores, rulebook and "you" matter: drop older copies
+            latest = {}
+            for i, m in enumerate(out):
+                if m.get("type") in ("race", "you", "scores", "rulebook"):
+                    latest[m["type"]] = i
+            out = [m for i, m in enumerate(out) if m.get("type") not in latest or latest[m["type"]] == i]
+        return self.json_out({"cid": client["cid"], "messages": out})
 
     def events(self, qs):
         """Server-sent events: one long-lived response per page."""
@@ -432,17 +491,7 @@ class Handler(SimpleHTTPRequestHandler):
 
         with lock:
             clients.append(client)
-            if role == "host":
-                q.put(json.dumps({"type": "hello", "players": [public(p) for p in players.values()],
-                                  "colonies": colony_scores(), "feed": feed[-10:], "race": race_board()}))
-                print("  game screen connected")
-            else:
-                q.put(json.dumps({"type": "scores", "colonies": colony_scores(),
-                                  "players": [public(p) for p in players.values()]}))
-                q.put(json.dumps({"type": "rulebook", "rules": public_rulebook(pid)}))
-                q.put(json.dumps({"type": "race", "board": race_board()}))
-                if pid in players:
-                    q.put(json.dumps({"type": "you", "player": own(players[pid])}))
+            greet(client)
         try:
             while True:
                 try:
@@ -796,6 +845,7 @@ class Handler(SimpleHTTPRequestHandler):
 
 
 def main():
+    ThreadingHTTPServer.request_queue_size = 256      # many phones connecting at once: queue them, don't refuse
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     server.daemon_threads = True
     with lock:

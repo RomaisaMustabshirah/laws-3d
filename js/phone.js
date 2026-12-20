@@ -2,6 +2,7 @@
 
 import { PRESETS } from './presets.js';
 import { validateRule, isBlessing } from './rules.js';
+import { openLive } from './live.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -132,9 +133,7 @@ function enter(data) {
 // ---------------------------------------------------------------- live updates
 function listen() {
   if (events) events.close();
-  events = new EventSource(`/api/events?pid=${encodeURIComponent(me.pid)}`);
-  events.onmessage = (e) => {
-    const msg = JSON.parse(e.data);
+  events = openLive({ pid: me.pid }, (msg) => {
     if (msg.type === 'you') { me = msg.player; renderMe(); }
     if (msg.type === 'scores') renderColonies(msg.colonies);
     if (msg.type === 'rulebook') renderRules(msg.rules);
@@ -147,7 +146,7 @@ function listen() {
       s.className = msg.ok ? 'status good' : 'status bad';
     }
     if (msg.type === 'race') renderRace(msg.board);
-  };
+  });
 }
 
 function onVerdict(v) {
