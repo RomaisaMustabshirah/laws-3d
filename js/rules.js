@@ -7,7 +7,8 @@
 // Targets:   runner | tiles | world          (informational for now; effects define what they touch)
 // Effects:   gravity, speed, jump, size      → multipliers (gravity can be negative = flipped)
 //            wind                            → push along +x (negative = the other way), adds up
-//            reverse, dark, fog, invert      → true   (invert = the camera turns upside down)
+//            reverse, dark, fog, invert      → true   (reverse = left and right swap when turning;
+//                                                        invert = the camera turns upside down)
 //            kill, restart                   → true   (restart = sent back to the start, no death)
 //            spawn: wraith | spitter | sentinel  → summons a cursed spirit (see enemies.js)
 //                   with "always" it haunts every life; triggered, each firing summons one more,
@@ -22,6 +23,13 @@
 // that must pass through here — the game never runs code it didn't write itself.
 
 import { COLORS, BEHAVIOURS } from './level.js';
+import { PHYS } from './runner.js';
+
+// A law can be repealed only after it has stood this long — no adding one and pulling it straight back.
+export const LAW_LOCK_SECONDS = 90;
+
+// Laws that kill or send the runner home can't fire on something the runner can't avoid.
+const UNAVOIDABLE = ['always', 'every', 'land', 'jump'];
 
 const MULT_KEYS = ['gravity', 'speed', 'jump', 'size'];
 const FLAG_KEYS = ['reverse', 'dark', 'fog', 'invert', 'kill', 'restart'];
@@ -134,11 +142,11 @@ export function validateRule(raw) {
   if (trig && trig.type === 'always') duration = 'permanent';
 
   // The Arbiter's core law: a rule may not simply end the game.
-  if (trig && trig.type === 'always' && clean.kill) {
-    errors.push('Rejected: a rule that always kills the runner would end the game.');
-  }
-  if (trig && trig.type === 'always' && clean.restart) {
-    errors.push('Rejected: a rule that always sends the runner home would end the game.');
+  // The Arbiter's core law: a rule may not simply end the game. Death has to be avoidable.
+  if (trig && UNAVOIDABLE.includes(trig.type) && (clean.kill || clean.restart)) {
+    const what = clean.kill ? 'kills' : 'sends home';
+    const when = { always: 'always', every: 'on a timer', land: 'on every landing', jump: 'on every jump' }[trig.type];
+    errors.push(`Rejected: a law that ${what} the runner ${when} can't be escaped — it would end the game.`);
   }
 
   if (errors.length) return { ok: false, errors };
@@ -157,12 +165,28 @@ function applyEffect(m, d, n) {
   if (d.becomes) Object.assign(m.colorBehaviour, d.becomes);
 }
 
+// The world must stay winnable, however the laws stack up: a runner always has to be able to
+// jump one step up (islands climb up to 1.5) and clear the widest gap (2.7).
+const MIN_JUMP_HEIGHT = 1.75;
+const MIN_JUMP_REACH = 3.6;
+
 function clampMods(m) {
   const sign = Math.sign(m.gravity) || 1;
   const g = Math.max(LIMITS.gravity[0], Math.min(LIMITS.gravity[1], Math.abs(m.gravity)));
   m.gravity = sign * g;
   for (const k of ['speed', 'jump', 'size', 'wind']) {
     m[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], m[k]));
+  }
+  // jump height = v² / 2g — raise the jump just enough if heavy gravity and weak legs stack up
+  const v = PHYS.jump * m.jump;
+  const gAbs = PHYS.gravity * g;
+  if ((v * v) / (2 * gAbs) < MIN_JUMP_HEIGHT) {
+    m.jump = Math.sqrt(MIN_JUMP_HEIGHT * 2 * gAbs) / PHYS.jump;
+  }
+  // reach = run speed × time in the air
+  const air = (2 * PHYS.jump * m.jump) / gAbs;
+  if (PHYS.speed * m.speed * air < MIN_JUMP_REACH) {
+    m.speed = Math.min(LIMITS.speed[1], MIN_JUMP_REACH / (PHYS.speed * air));
   }
   return m;
 }
@@ -172,16 +196,21 @@ export class RuleEngine {
     this.rules = [];
     this.timed = [];
     this.clock = 0;
+    this.nextId = 1;
   }
 
   // author: { pid, name, colony } for laws proposed from a phone; null for the manual Arbiter
-  add(raw, author = null) {
+  // id: phones pass the big screen's id so the numbers match everywhere; otherwise the next number
+  add(raw, author = null, id = null) {
     const v = validateRule(raw);
     if (!v.ok) return v;
+    const ruleId = id ?? this.nextId;
+    this.nextId = Math.max(this.nextId, ruleId + 1);
     const rule = {
       ...v.rule,
       author,
-      id: this.rules.length + 1,
+      id: ruleId,
+      addedAt: Date.now(),
       trig: parseTrigger(v.rule.when),
       stack: 0,
       fired: false,
@@ -195,6 +224,21 @@ export class RuleEngine {
   clear() {
     this.rules = [];
     this.timed = [];
+    this.nextId = 1;
+  }
+
+  // Repeal one law. Returns the removed rule, or null.
+  remove(id) {
+    const rule = this.rules.find((r) => r.id === id);
+    if (!rule) return null;
+    this.rules = this.rules.filter((r) => r !== rule);
+    this.timed = this.timed.filter((t) => t.rule !== rule);
+    return rule;
+  }
+
+  // Seconds until a law may be repealed (0 = it can be now).
+  lockLeft(rule, now = Date.now()) {
+    return Math.max(0, Math.ceil(LAW_LOCK_SECONDS - (now - rule.addedAt) / 1000));
   }
 
   // Called when the runner dies or a new round starts: rules stay, their effects on this life reset.

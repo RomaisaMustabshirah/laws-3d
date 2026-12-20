@@ -1,11 +1,15 @@
 // ui.js — the side panel: rulebook list and the manual Arbiter (paste/choose a rule, submit).
 
 import { PRESETS } from './presets.js';
-import { summarize } from './rules.js';
+import { summarize, LAW_LOCK_SECONDS } from './rules.js';
 import { COLONIES } from './level.js';
 
 export class UI {
-  constructor({ onSubmit, onClearRules }) {
+  // onRepeal(id) → { ok, error }
+  constructor({ onSubmit, onClearRules, onRepeal }) {
+    this.onRepeal = onRepeal;
+    this.shown = [];
+    setInterval(() => this.tick(), 1000);     // count down the repeal locks
     this.list = document.getElementById('rulebook');
     this.empty = document.getElementById('rulebook-empty');
     this.select = document.getElementById('preset');
@@ -58,11 +62,24 @@ export class UI {
 
   // overruled: Map(ruleId → { by, colors }) from RuleEngine.overruled()
   renderRules(rules, overruled = new Map()) {
+    this.shown = rules;
     this.list.replaceChildren();
     this.empty.style.display = rules.length ? 'none' : 'block';
     for (const r of rules) {
       const li = document.createElement('li');
       li.dataset.id = String(r.id);
+
+      // ✕ repeals this one law — locked for a while after it's added, so it can't be pulled straight back
+      const x = document.createElement('button');
+      x.className = 'rule-x';
+      x.type = 'button';
+      x.dataset.id = String(r.id);
+      x.addEventListener('click', () => {
+        const res = this.onRepeal(r.id);
+        if (res && !res.ok) this.setStatus(res.error, 'bad');
+        else this.setStatus(`Rule ${r.id} has been repealed.`, 'good');
+      });
+      li.appendChild(x);
 
       const head = document.createElement('div');
       head.className = 'rule-text';
@@ -95,6 +112,20 @@ export class UI {
         li.appendChild(note);
       }
       this.list.appendChild(li);
+    }
+    this.tick();
+  }
+
+  // Each ✕ shows how long until its law can be repealed.
+  tick() {
+    const now = Date.now();
+    for (const x of this.list.querySelectorAll('.rule-x')) {
+      const r = this.shown.find((q) => String(q.id) === x.dataset.id);
+      if (!r) continue;
+      const left = Math.max(0, Math.ceil(LAW_LOCK_SECONDS - (now - r.addedAt) / 1000));
+      x.disabled = left > 0;
+      x.textContent = left > 0 ? `🔒 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '✕';
+      x.title = left > 0 ? 'A law can be repealed 90 seconds after it was added' : 'Repeal this law';
     }
   }
 

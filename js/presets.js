@@ -21,7 +21,7 @@ export const PRESETS = [
   { text: 'A fog rolls in and never leaves.', when: 'always', target: 'world', do: { fog: true }, for: 'permanent' },
   { text: 'Touching green turns the world upside down for 4 seconds.', when: 'touch:green', target: 'world', do: { invert: true }, for: 4 },
   { text: 'Whoever touches red is sent home.', when: 'touch:red', target: 'runner', do: { restart: true }, for: 'permanent' },
-  { text: 'Every 20 seconds, everyone goes home.', when: 'every:20', target: 'runner', do: { restart: true }, for: 'permanent' },
+  { text: 'Whoever lingers for four seconds is sent home.', when: 'standstill:4', target: 'runner', do: { restart: true }, for: 'permanent' },
 
   // ---- cursed spirits ----
   { text: 'A wraith hunts whoever runs.', when: 'always', target: 'world', do: { spawn: 'wraith' }, for: 'permanent' },

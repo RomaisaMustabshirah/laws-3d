@@ -92,6 +92,19 @@ Spirits are ranked by grade — Grade 1 is the most dangerous.
 If a spirit kills the runner, the author of the law that summoned it earns **+15**. Spirits standing on an
 island vanish if a law turns that island to lava or ghost.
 
+**Repealing a law:** every law has a ✕. A law can only be repealed **90 seconds after it was added**
+(the ✕ shows a countdown), so no one can add a law and pull it straight back. The big screen can repeal
+any law; a player can repeal only their own, from their phone. Repealing doesn't refund the points.
+Spirits a repealed law summoned vanish with it.
+
+**The Arbiter keeps the game winnable:**
+- The **start and exit islands are sanctuaries** (outlined in gold): no law can change them, and touching
+  them doesn't count as touching a color — otherwise "gray is lava" would kill everyone at spawn forever.
+- Laws that **kill or send the runner home** can't fire on something unavoidable: `always`, `every:N`,
+  `land` or `jump` are rejected. `touch:<color>` and `standstill:N` are allowed — you can dodge those.
+- However laws stack, jumps stay **at least 1.75 high** and long enough to clear the widest gap.
+- `reverse` swaps **left and right** when turning.
+
 **Contradictions:** when two permanent rules give the same color different behaviours, the newer law
 overrules the older one. The rulebook crosses the old law out and says which rule replaced it, and the
 announcement reads *"RULE 4 OVERRULES RULE 1"*.
@@ -122,15 +135,15 @@ Every phone runs its own copy of the course, under the same shared laws.
   for the same number) and get harder: smaller islands, wider gaps, steeper climbs, spiked walkways.
   Every generated stage from 3 to 40 is checked by an autopilot that has to finish it.
 - **Reach the gate** and you go straight on to the next stage. **Die** and you restart the same stage.
-- **The race board** (big screen and phones) ranks everyone by the deepest stage reached; ties go to whoever
-  got there first.
+- **The leaderboard** (big screen and phones) ranks everyone by the **points they have** — so spending
+  points on a law costs you places. It also shows each player's deepest stage, which breaks ties.
 - **Laws hit everyone.** When the Arbiter accepts a law, every runner's world changes at once.
 
 | Racing | Points |
 |---|---|
 | Reach a stage for the first time | **+5** |
 | Another runner dies on your colony's island | **+2** for every member |
-| Your law kills another player's runner | **+5** for you |
+| Your law kills another player's runner | **+10** for you |
 
 On a phone: drag on the left half of the screen for the thumbstick (up = forward, sideways = turn), tap
 **JUMP** on the right. On a computer, play.html uses the keyboard.

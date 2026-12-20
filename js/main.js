@@ -71,9 +71,10 @@ const cam = {
 
 // ---------------------------------------------------------------- laws
 // Every new law comes through here, whether typed into the manual Arbiter or sent from a phone.
-function addRule(raw, author = null) {
+// id: phones pass the big screen's number for the law
+function addRule(raw, author = null, id = null) {
   const before = engine.overruled();
-  const result = engine.add(raw, author);
+  const result = engine.add(raw, author, id);
   if (result.ok) {
     // an "always" summoning: the spirit appears at once and haunts every life after
     const r = result.rule;
@@ -92,32 +93,62 @@ function addRule(raw, author = null) {
   return result;
 }
 
+// Repeal one law. The big screen checks the lock; phones just follow the big screen.
+// by: { pid, name } when a player repeals their own law from their phone
+function removeRule(id, by = null) {
+  const rule = engine.rules.find((r) => r.id === id);
+  if (!rule) return { ok: false, error: `There is no Rule ${id}.` };
+  if (HOST) {
+    const left = engine.lockLeft(rule);
+    if (left > 0) return { ok: false, error: `Rule ${id} can be repealed in ${left} seconds.` };
+    if (by && (!rule.author || rule.author.pid !== by.pid)) {
+      return { ok: false, error: 'You can only repeal your own laws.' };
+    }
+  }
+  engine.remove(id);
+  enemies.dismiss(rule);              // spirits this law summoned vanish with it
+  const over = engine.overruled();
+  if (ui) ui.renderRules(engine.rules, over);
+  if (crowd) crowd.pushRulebook(engine.rules, over);
+  showBanner(`RULE ${id} HAS BEEN REPEALED${by ? ` · BY ${by.name.toUpperCase()}` : ''}`, rule.text);
+  return { ok: true };
+}
+
+function clearAllRules() {
+  engine.clear();
+  enemies.reset(state.level, engine.rules, state.runner);
+  if (ui) ui.renderRules(engine.rules, engine.overruled());
+  if (crowd) crowd.pushRulebook(engine.rules, engine.overruled());
+}
+
 const ui = HOST ? new UI({
   onSubmit: (raw) => addRule(raw, null),
-  onClearRules() {
-    engine.clear();
-    enemies.reset(state.level, engine.rules, state.runner);
-    ui.renderRules(engine.rules, engine.overruled());
-    crowd.pushRulebook(engine.rules, engine.overruled());
-  },
+  onClearRules: () => clearAllRules(),
+  onRepeal: (id) => removeRule(id),
 }) : null;
 if (ui) ui.renderRules(engine.rules);
 
-const crowd = HOST ? new Crowd({ onProposal: (rule, author) => addRule(rule, author) }) : null;
+const crowd = HOST ? new Crowd({
+  onProposal: (rule, author) => addRule(rule, author),
+  onRepeal: (id, by) => removeRule(id, by),
+  onNewGame: () => clearAllRules(),        // a new game really does forget every law
+}) : null;
 
 // ---------------------------------------------------------------- player mode: the shared laws
 // A phone doesn't judge laws — it receives the rulebook the big screen accepted and runs under it.
 // Laws only ever get added, so new ones are appended; if the rulebook was cleared, start over.
+// Laws come and go one at a time, so compare by number: repeal what's gone, add what's new.
 function syncRulebook(rules) {
-  const same = engine.rules.length <= rules.length &&
-    engine.rules.every((r, i) => rules[i] && rules[i].id === r.id && rules[i].text === r.text);
-  if (!same) {
-    engine.clear();
-    for (const r of rules) engine.add(r, r.author);
-    enemies.reset(state.level, engine.rules, state.runner);
+  const incoming = new Map(rules.map((r) => [r.id, r]));
+  const gone = engine.rules.filter((r) => !incoming.has(r.id) || incoming.get(r.id).text !== r.text);
+  if (gone.length > 1 && gone.length === engine.rules.length && !rules.length) {   // the whole book was cleared
+    clearAllRules();
+    showBanner('THE RULEBOOK IS EMPTY', 'Every law is forgotten.');
     return;
   }
-  for (const r of rules.slice(engine.rules.length)) addRule(r, r.author);
+  for (const r of gone) removeRule(r.id);
+  const have = new Set(engine.rules.map((r) => r.id));
+  for (const r of rules) if (!have.has(r.id)) addRule(r, r.author, r.id);
 }
 
 const link = HOST ? null : new PlayerLink({
@@ -257,6 +288,7 @@ function readInput(dt) {
     f = Math.max(-1, Math.min(1, f - touch.y));
     if (touch.takeJump()) jumpBuffer = JUMP_BUFFER;
   }
+  if (state.mods.reverse) turn = -turn;       // a "reverse" law: left and right swap
   if (Math.cos(cam.roll) < 0) turn = -turn;   // upside-down camera: keep "left" looking left
   cam.facing += turn * TURN_SPEED * dt;
 

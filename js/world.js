@@ -253,10 +253,11 @@ export class World {
         mesh.add(makeUnderRock(size, this.stoneTex, box.id + 1));
 
         // the island's border glows in its colony's color, like a seal line
+        // sanctuaries (start and exit, which no law can touch) glow gold instead
         const colony = COLONIES[box.colony];
         const edges = new THREE.LineSegments(
           new THREE.EdgesGeometry(mesh.geometry),
-          new THREE.LineBasicMaterial({ color: colony.color, transparent: true, opacity: 0.85 })
+          new THREE.LineBasicMaterial({ color: box.sanctuary ? 0xffd27a : colony.color, transparent: true, opacity: 0.85 })
         );
         edges.userData.base = 0.85;
         mesh.add(edges);

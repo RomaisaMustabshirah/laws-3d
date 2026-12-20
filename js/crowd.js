@@ -4,11 +4,15 @@
 // the rule engine judges them, and the verdict goes back. Points are kept by the server.
 
 import qrcode from '../vendor/qrcode.mjs';
+import { LAW_LOCK_SECONDS } from './rules.js';
 
 export class Crowd {
   // onProposal(rule, author) must return the engine's result: { ok, errors, rule, overrules }
-  constructor({ onProposal }) {
+  // onRepeal(id, by) → { ok, error } · onNewGame()
+  constructor({ onProposal, onRepeal, onNewGame }) {
     this.onProposal = onProposal;
+    this.onRepeal = onRepeal;
+    this.onNewGame = onNewGame;
     this.online = false;
     this.raceActive = false;      // phones are running: the big screen's own runner is just practice
     this.colonies = [];
@@ -27,7 +31,10 @@ export class Crowd {
       newGame: document.getElementById('new-game'),
       race: document.getElementById('race-board'),
     };
-    this.el.newGame.addEventListener('click', () => this.post('/api/host/reset', {}));
+    this.el.newGame.addEventListener('click', () => {
+      this.onNewGame();
+      this.post('/api/host/reset', {});
+    });
     this.connect();
   }
 
@@ -89,6 +96,11 @@ export class Crowd {
     }
     if (msg.type === 'feed') this.addFeed(msg.item);
     if (msg.type === 'proposal') this.judge(msg);
+    if (msg.type === 'repeal') {
+      // a player wants to repeal their own law: the game checks the lock, then answers them
+      const res = this.onRepeal(msg.ruleId, msg.by);
+      this.post('/api/host/repeal_result', { pid: msg.by.pid, ruleId: msg.ruleId, ok: res.ok, error: res.error || '' });
+    }
   }
 
   judge(msg) {
@@ -144,6 +156,7 @@ export class Crowd {
       for: r.for,
       author: r.author ? { pid: r.author.pid, name: r.author.name, colony: r.author.colony } : null,
       overruledBy: overruled.has(r.id) ? overruled.get(r.id).by : null,
+      lockLeft: Math.max(0, Math.ceil(LAW_LOCK_SECONDS - (Date.now() - r.addedAt) / 1000)),
     }));
     return this.post('/api/host/rulebook', { rules: list });
   }
@@ -179,11 +192,11 @@ export class Crowd {
     if (!board.length) {
       const p = document.createElement('p');
       p.className = 'muted';
-      p.textContent = 'No one is running yet. Scan the code and press Enter the Culling.';
+      p.textContent = 'No one has joined yet. Scan the code to join.';
       box.appendChild(p);
       return;
     }
-    const top = Math.max(...board.map((r) => r.best), 1);
+    const top = Math.max(...board.map((r) => r.points), 1);
     board.slice(0, 12).forEach((r, i) => {
       const row = document.createElement('div');
       row.className = 'race-row' + (r.running ? '' : ' idle');
@@ -198,12 +211,14 @@ export class Crowd {
       const bar = document.createElement('span');
       bar.className = 'race-bar';
       const fill = document.createElement('span');
-      fill.style.width = `${(r.best / top) * 100}%`;
+      fill.style.width = `${(Math.max(0, r.points) / top) * 100}%`;
       if (c) fill.style.background = c.color;
       bar.appendChild(fill);
-      const stage = document.createElement('b');
-      stage.textContent = `Stage ${r.best}`;
-      row.append(rank, name, bar, stage);
+      const pts = document.createElement('b');
+      pts.textContent = `${r.points} pts`;
+      const stage = document.createElement('small');
+      stage.textContent = r.best ? `Stage ${r.best}` : '—';
+      row.append(rank, name, bar, pts, stage);
       box.appendChild(row);
     });
   }

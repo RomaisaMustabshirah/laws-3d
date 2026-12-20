@@ -215,12 +215,26 @@ export function buildLevel(index) {
     b.offset = 0;      // how far a drifting block has slid from home (x axis)
   });
   assignColonies(def);
+  markSanctuaries(def);
   // the middle of the course, for placing the sky, the eye and the abyss
   const isl = def.boxes.filter((b) => b.colony !== undefined);
   const xs = isl.map((b) => (b.min[0] + b.max[0]) / 2), zs = isl.map((b) => (b.min[2] + b.max[2]) / 2);
   def.center = [(Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2];
   def.lowest = Math.min(...def.boxes.filter((b) => b.fixed === 'lava').map((b) => b.max[1]));
   return def;
+}
+
+// The start island and the exit island are sanctuaries: no law can change them. Otherwise
+// "gray is lava" (every course starts on gray) would kill a runner the instant it spawns, forever.
+function markSanctuaries(level) {
+  const islands = level.boxes.filter((b) => b.colony !== undefined);
+  if (islands.length) islands[0].sanctuary = true;
+  const exit = level.boxes.find((b) => b.fixed === 'exit');
+  if (exit) {
+    const cx = (exit.min[0] + exit.max[0]) / 2, cz = (exit.min[2] + exit.max[2]) / 2;
+    const home = islands.find((b) => b.min[0] <= cx && cx <= b.max[0] && b.min[2] <= cz && cz <= b.max[2]);
+    if (home) home.sanctuary = true;
+  }
 }
 
 // Split the course's islands into three territories, in the order you climb them.
@@ -240,6 +254,7 @@ function assignColonies(level) {
 // What a block does right now, given the active modifiers from the rule engine.
 export function behaviourOf(box, mods) {
   if (box.fixed) return box.fixed;
+  if (box.sanctuary) return 'solid';
   return (mods && mods.colorBehaviour[box.color]) || 'solid';
 }
 

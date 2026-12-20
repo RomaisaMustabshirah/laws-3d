@@ -255,6 +255,17 @@ export class Enemies {
     this.list = this.list.filter((x) => x !== e);
   }
 
+  // A law was repealed: the spirits it summoned (and their orbs) fade away.
+  dismiss(rule) {
+    for (const e of this.list) if (e.rule === rule || (e.rule && e.rule.id === rule.id)) e.dying = 0.4;
+    for (const o of [...this.orbs]) {
+      if (o.rule === rule) {
+        this.group.remove(o.mesh);
+        this.orbs = this.orbs.filter((x) => x !== o);
+      }
+    }
+  }
+
   clearOrbs() {
     for (const o of this.orbs) this.group.remove(o.mesh);
     this.orbs = [];

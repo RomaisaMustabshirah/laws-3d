@@ -165,7 +165,7 @@ summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 
 .race-row {
   display: grid;
-  grid-template-columns: 22px 1fr 70px;
+  grid-template-columns: 22px 1fr 64px 70px;
   gap: 8px;
   padding: 7px 10px;
   margin-bottom: 5px;
@@ -178,3 +178,22 @@ summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .race-row.idle { opacity: 0.55; }
 .race-row b { color: var(--gold); text-align: right; }
 .race-row .rk { color: var(--muted); }
+
+.race-row small { color: var(--muted); text-align: right; font-size: 12px; align-self: center; }
+#rules li { position: relative; padding-right: 92px; }
+.rule-x {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: auto;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: rgba(224, 67, 90, 0.18);
+  color: var(--bad);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  font-weight: bold;
+}
+.rule-x:disabled { background: transparent; color: var(--muted); font-weight: normal; opacity: 1; }

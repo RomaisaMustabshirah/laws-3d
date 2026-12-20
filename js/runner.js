@@ -61,7 +61,7 @@ export class Runner {
     // ---- horizontal intent ----
     let mx = input.moveX || 0;
     let mz = input.moveZ || 0;
-    if (mods.reverse) { mx = -mx; mz = -mz; }
+    // (a "reverse" law swaps left and right when turning — that happens in main.js, which steers)
     const moving = Math.hypot(mx, mz) > 0.01;
         if (input.heading !== undefined) this.heading = input.heading;
     else if (moving) this.heading = Math.atan2(mx, mz);
@@ -107,7 +107,8 @@ export class Runner {
       if (b === 'lava') died = died || 'lava';
       if (b === 'spike') died = died || 'spike';
       if (b === 'exit') exit = true;
-      if (box.color && b !== 'ghost') touchingNow.add(box.color);
+      // sanctuaries don't count as touching a color, so "touching gray kills" can't trap you at the start
+      if (box.color && b !== 'ghost' && !box.sanctuary) touchingNow.add(box.color);
     }
     for (const color of touchingNow) {
       if (!this.touching.has(color)) events.push({ type: 'touch', color });

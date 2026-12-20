@@ -78,6 +78,11 @@ function listen() {
     if (msg.type === 'feed') addFeed(msg.item);
     if (msg.type === 'award') toast(`+${msg.amount} — ${msg.reason}`);
     if (msg.type === 'verdict') onVerdict(msg);
+    if (msg.type === 'repeal_result') {
+      const s = $('propose-status');
+      s.textContent = msg.ok ? `Rule ${msg.ruleId} has been repealed.` : msg.error;
+      s.className = msg.ok ? 'status good' : 'status bad';
+    }
     if (msg.type === 'race') renderRace(msg.board);
   };
 }
@@ -117,6 +122,7 @@ function renderRules(rules) {
     ol.appendChild(li);
     return;
   }
+  const now = Date.now();
   for (const r of rules) {
     const li = document.createElement('li');
     if (r.overruledBy) li.classList.add('over');
@@ -124,9 +130,43 @@ function renderRules(rules) {
     const by = document.createElement('span');
     by.className = 'by';
     by.textContent = r.author ? `— ${r.author.name} (${colonyOf(r.author.colony).name})` : '— the Arbiter';
+    if (r.mine) by.textContent += ' · yours';
     if (r.overruledBy) by.textContent += ` · overruled by Rule ${r.overruledBy}`;
     li.appendChild(by);
+    // your own laws can be repealed — once they've stood for a while
+    if (r.mine) {
+      const x = document.createElement('button');
+      x.type = 'button';
+      x.className = 'rule-x';
+      x.dataset.unlock = String(now + (r.lockLeft || 0) * 1000);
+      x.addEventListener('click', () => repeal(r.id));
+      li.appendChild(x);
+    }
     ol.appendChild(li);
+  }
+  tickRepeal();
+}
+
+// count down the lock on your own laws' ✕
+function tickRepeal() {
+  const now = Date.now();
+  for (const x of document.querySelectorAll('#rules .rule-x')) {
+    const left = Math.max(0, Math.ceil((Number(x.dataset.unlock) - now) / 1000));
+    x.disabled = left > 0;
+    x.textContent = left > 0 ? `🔒 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '✕ repeal';
+  }
+}
+setInterval(tickRepeal, 1000);
+
+async function repeal(id) {
+  const s = $('propose-status');
+  try {
+    await post('/api/repeal', { pid: me.pid, ruleId: id });
+    s.textContent = `Asking the Arbiter to repeal Rule ${id}…`;
+    s.className = 'status';
+  } catch (e) {
+    s.textContent = e.message;
+    s.className = 'status bad';
   }
 }
 
@@ -152,7 +192,7 @@ function renderRace(board) {
   if (!board.length) {
     const p = document.createElement('p');
     p.className = 'hint';
-    p.textContent = 'No one has entered yet. Be the first.';
+    p.textContent = 'No one has joined yet.';
     box.appendChild(p);
     return;
   }
@@ -166,9 +206,11 @@ function renderRace(board) {
     rk.textContent = i + 1;
     const name = document.createElement('span');
     name.textContent = r.name + (mine ? ' (you)' : '');
-    const st = document.createElement('b');
-    st.textContent = `Stage ${r.best}`;
-    row.append(rk, name, st);
+    const pts = document.createElement('b');
+    pts.textContent = `${r.points} pts`;
+    const st = document.createElement('small');
+    st.textContent = r.best ? `Stage ${r.best}` : 'not running';
+    row.append(rk, name, pts, st);
     box.appendChild(row);
   });
 }
