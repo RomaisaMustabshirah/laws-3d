@@ -311,3 +311,24 @@ body:has(.gate:not(.hidden)) { background: var(--ink); }
 .slip .seal-code { font-size: 20px; }
 .slip .textlink { grid-column: 2; margin: 0; font-size: 13px; }
 .me-code { color: var(--muted); font-size: 11px; margin-top: 3px; letter-spacing: 0.08em; }
+
+/* ---------------------------------------------------------------- laptops and wide screens */
+@media (min-width: 860px) {
+  .gate {
+    max-width: 1040px;
+    display: grid; grid-template-columns: 1fr 430px; column-gap: 72px; align-content: center;
+    padding: 56px 56px 40px 72px;
+    background:
+      linear-gradient(90deg, transparent 32px, rgba(198, 58, 36, 0.55) 32px, rgba(198, 58, 36, 0.55) 33px, transparent 33px),
+      var(--ink);
+  }
+  .gate-head { grid-column: 1; grid-row: 1 / span 2; align-self: center; padding-right: 0; margin: 0;
+               display: flex; flex-direction: column; align-items: flex-start; }
+  .gate-title { font-size: 168px; margin: 8px 0 18px; }
+  .gate-line { font-size: 20px; max-width: 17em; }
+  .hanko { position: static; order: 3; margin-top: 34px; width: 96px; height: 96px; font-size: 68px; }
+  .gate .sheet { grid-column: 2; grid-row: 1; margin: 0; align-self: center; }
+  .gate-credit { grid-column: 1 / -1; margin-top: 40px; }
+
+  .screen { max-width: 640px; padding-top: 40px; }
+}

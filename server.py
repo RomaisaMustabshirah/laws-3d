@@ -367,8 +367,24 @@ class Handler(SimpleHTTPRequestHandler):
             return None
 
     # ---------- GET
+    def is_local(self):
+        """True only for the computer running the server, opened directly (not through the tunnel).
+        That computer is the big screen; everyone else is a player."""
+        ip = self.client_address[0]
+        loopback = ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
+        proxied = any(self.headers.get(h) for h in ("CF-Connecting-IP", "X-Forwarded-For", "Cf-Ray"))
+        return loopback and not proxied
+
+    def redirect(self, where):
+        self.send_response(302)
+        self.send_header("Location", where)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
         url = urlparse(self.path)
+        if url.path in ("/", "/index.html") and not self.is_local():
+            return self.redirect("/join")        # other phones and laptops get the name board, not the big screen
         if url.path in ("/join", "/join/"):
             self.path = "/join.html"
             return super().do_GET()
@@ -399,7 +415,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def events(self, qs):
         """Server-sent events: one long-lived response per page."""
-        role = "host" if qs.get("role", [""])[0] == "host" else "phone"
+        role = "host" if qs.get("role", [""])[0] == "host" and self.is_local() else "phone"
         pid = qs.get("pid", [None])[0]
         q = queue.Queue()
         client = {"q": q, "role": role, "pid": pid}
@@ -450,6 +466,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path.startswith("/api/host/") and not self.is_local():
+            return self.json_out({"error": "Only the big screen can do that."}, 403)
         body = self.json_in()
         if body is None:
             return self.json_out({"error": "bad request"}, 400)

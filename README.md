@@ -30,7 +30,9 @@ python server.py
 - **Big screen:** open `http://localhost:8000` on the computer (projector, laptop). It judges every law,
   shows the race board, the QR code and the rulebook. Its own runner is for practice.
 - **Phones:** scan the QR code (press **J** for a big one), enter a name, then **▶ Enter the Culling** to run.
-  **📜 Laws** in the corner goes back to writing laws. Phones must be on the **same Wi-Fi** as the computer.
+  **📜 Laws** in the corner goes back to writing laws. Laptops join the same way, with the same link, and run with the keyboard.
+- **Only the computer running the server is the big screen.** Any other phone or laptop that opens the main
+  address is sent to the name board instead, and can't use the big screen's controls. Phones must be on the **same Wi-Fi** as the computer.
 
 If phones can't connect: set your Wi-Fi to **Private** in Windows, and allow port 8000 (in an administrator cmd):
 
