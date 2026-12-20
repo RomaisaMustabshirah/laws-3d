@@ -2,8 +2,8 @@
 
 *A world governed by rules its player did not write.*
 
-A 3D obstacle course over a lava sea. One runner climbs floating islands toward a glowing exit.
-Everyone else rewrites the laws of the world they run in —
+A 3D race through endless floating ruins. Everyone joins from their phone and runs the course
+themselves — and everyone can spend points to rewrite the laws of the world they all run in —
 and every law is permanent. Rules stack, interact, and get exploited. An AI Arbiter judges each
 proposed law: accepted, rejected, or accepted *as amended*.
 
@@ -14,6 +14,7 @@ proposed law: accepted, rejected, or accepted *as amended*.
 | 1 | 3D obstacle course (Three.js) + rule engine (rules added by hand) | ✅ |
 | 2 | Wind, fog, drifting blocks, inverted camera, sent-home rules; contradictions (newer law overrules older) | ✅ |
 | 3 | Crowd server: QR join, colonies, points, phone app | ✅ |
+| 3b | Everyone races on their phone through endless generated stages; live race board | ✅ |
 | 4 | The Arbiter: plain-language rules judged by an LLM | ⏳ |
 | 5 | Feel: cursed-domain look (sky, Arbiter's eye, floating ruins, hooded runner, bloom) ✅ · sound ⏳ |
 
@@ -26,9 +27,16 @@ cd laws
 python server.py
 ```
 
-- **Game screen:** open `http://localhost:8000` on the computer (projector, laptop).
-- **Phones:** scan the QR code on the game screen (press **J** for a big one), or open the address it shows.
-  Phones must be on the **same Wi-Fi** as the computer. If Windows asks, allow Python on **private networks**.
+- **Big screen:** open `http://localhost:8000` on the computer (projector, laptop). It judges every law,
+  shows the race board, the QR code and the rulebook. Its own runner is for practice.
+- **Phones:** scan the QR code (press **J** for a big one), enter a name, then **▶ Enter the Culling** to run.
+  **📜 Laws** in the corner goes back to writing laws. Phones must be on the **same Wi-Fi** as the computer.
+
+If phones can't connect: set your Wi-Fi to **Private** in Windows, and allow port 8000 (in an administrator cmd):
+
+```bat
+netsh advfirewall firewall add rule name="Laws game" dir=in action=allow protocol=TCP localport=8000 profile=private
+```
 
 `python -m http.server` still runs the game on its own, without the crowd.
 
@@ -106,6 +114,27 @@ A cursed domain, all generated in code (no image files):
 - a hooded runner with glowing eyes and a talisman — it leans into runs, stretches on jumps, squashes on landing
 - a stone gate with a swirling portal as the exit, and bloom over everything
 
+## The race
+
+Every phone runs its own copy of the course, under the same shared laws.
+
+- **Stages never end.** Stages 1–2 are hand-made; from stage 3 on they're generated (always the same course
+  for the same number) and get harder: smaller islands, wider gaps, steeper climbs, spiked walkways.
+  Every generated stage from 3 to 40 is checked by an autopilot that has to finish it.
+- **Reach the gate** and you go straight on to the next stage. **Die** and you restart the same stage.
+- **The race board** (big screen and phones) ranks everyone by the deepest stage reached; ties go to whoever
+  got there first.
+- **Laws hit everyone.** When the Arbiter accepts a law, every runner's world changes at once.
+
+| Racing | Points |
+|---|---|
+| Reach a stage for the first time | **+5** |
+| Another runner dies on your colony's island | **+2** for every member |
+| Your law kills another player's runner | **+5** for you |
+
+On a phone: drag on the left half of the screen for the thumbstick (up = forward, sideways = turn), tap
+**JUMP** on the right. On a computer, play.html uses the keyboard.
+
 ## The crowd
 
 Everyone who joins is placed in one of three **colonies** — **Amber**, **Violet**, **Teal** — and every
@@ -129,8 +158,10 @@ checked on the phone first, then judged by the game's rule engine — the game i
 ```
 laws/
 ├── server.py        crowd server: players, colonies, points (Python standard library only)
-├── index.html       game screen
-├── join.html        phone page
+├── index.html       big screen
+├── join.html        phone: join, write laws, race board
+├── play.html        phone: your own run
+├── play.css
 ├── style.css
 ├── phone.css
 ├── vendor/          Three.js + its bloom effect files, qrcode-generator (all MIT)
@@ -140,13 +171,15 @@ laws/
     ├── fx.js        sky, abyss, the Arbiter's eye, flames, ash, stone texture
     ├── hero.js      the hooded runner and its animation
     ├── enemies.js   cursed spirits: wraith, spitter, sentinel (+ orbs, stomping)
-    ├── level.js     3D stage layouts and block behaviour
+    ├── level.js     hand-made and generated stages, block behaviour
     ├── runner.js    movement, gravity, box collisions
     ├── rules.js     rule grammar, validation, engine
     ├── presets.js   hand-written test rules
     ├── ui.js        rulebook panel and manual Arbiter
-    ├── crowd.js     game screen ↔ server: QR, scores, proposals, awards
-    └── phone.js     the phone page
+    ├── crowd.js        big screen ↔ server: QR, race board, proposals, awards
+    ├── player-link.js  phone runner ↔ server: shared laws, progress, deaths
+    ├── touch.js        thumbstick and jump button
+    └── phone.js        the join / laws page
 ```
 
 ## Inspiration

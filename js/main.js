@@ -1,13 +1,23 @@
 // main.js — game loop, input, third-person camera, rounds, HUD.
+//
+// Two modes share this file:
+//   host   (index.html) the big screen: judges every law, shows the crowd and the race, has its own runner
+//   player (play.html)  a phone: runs its own course through endless stages under the shared laws,
+//                        and reports its progress to the race board
 
 import * as THREE from '../vendor/three.module.js';
-import { buildLevel, LEVELS, updateDrift, COLONIES } from './level.js';
+import { buildLevel, updateDrift, COLONIES } from './level.js';
 import { Runner, PHYS } from './runner.js';
 import { RuleEngine, spiritTitle } from './rules.js';
 import { World } from './world.js';
 import { UI } from './ui.js';
 import { Crowd } from './crowd.js';
 import { Enemies } from './enemies.js';
+import { PlayerLink } from './player-link.js';
+import { TouchControls } from './touch.js';
+
+const MODE = document.body.dataset.mode === 'player' ? 'player' : 'host';
+const HOST = MODE === 'host';
 
 const ROUND_SECONDS = 90;
 
@@ -29,7 +39,6 @@ const hud = {
   overlay: document.getElementById('overlay'),
   overlayTitle: document.getElementById('overlay-title'),
   overlaySub: document.getElementById('overlay-sub'),
-  
 };
 
 const world = new World(canvas);
@@ -46,6 +55,8 @@ const state = {
   bannerT: 0,
   clock: 0,                  // world time, drives drifting blocks
   mods: engine.mods(),
+  runTime: 0,                // player mode: seconds spent running this game
+  me: null,                  // player mode: this phone's player, from the server
 };
 
 // third-person camera rig
@@ -70,8 +81,8 @@ function addRule(raw, author = null) {
     const after = engine.overruled();
     // rules this new law just overruled
     result.overrules = [...after.keys()].filter((id) => !before.has(id) && after.get(id).by === result.rule.id);
-    ui.renderRules(engine.rules, after);
-    crowd.pushRulebook(engine.rules, after);
+    if (ui) ui.renderRules(engine.rules, after);
+    if (crowd) crowd.pushRulebook(engine.rules, after);
     let title = result.overrules.length
       ? `RULE ${result.rule.id} OVERRULES RULE ${result.overrules.join(' & ')}`
       : `RULE ${result.rule.id} HAS BEEN ADDED`;
@@ -81,7 +92,7 @@ function addRule(raw, author = null) {
   return result;
 }
 
-const ui = new UI({
+const ui = HOST ? new UI({
   onSubmit: (raw) => addRule(raw, null),
   onClearRules() {
     engine.clear();
@@ -89,10 +100,44 @@ const ui = new UI({
     ui.renderRules(engine.rules, engine.overruled());
     crowd.pushRulebook(engine.rules, engine.overruled());
   },
-});
-ui.renderRules(engine.rules);
+}) : null;
+if (ui) ui.renderRules(engine.rules);
 
-const crowd = new Crowd({ onProposal: (rule, author) => addRule(rule, author) });
+const crowd = HOST ? new Crowd({ onProposal: (rule, author) => addRule(rule, author) }) : null;
+
+// ---------------------------------------------------------------- player mode: the shared laws
+// A phone doesn't judge laws — it receives the rulebook the big screen accepted and runs under it.
+// Laws only ever get added, so new ones are appended; if the rulebook was cleared, start over.
+function syncRulebook(rules) {
+  const same = engine.rules.length <= rules.length &&
+    engine.rules.every((r, i) => rules[i] && rules[i].id === r.id && rules[i].text === r.text);
+  if (!same) {
+    engine.clear();
+    for (const r of rules) engine.add(r, r.author);
+    enemies.reset(state.level, engine.rules, state.runner);
+    return;
+  }
+  for (const r of rules.slice(engine.rules.length)) addRule(r, r.author);
+}
+
+const link = HOST ? null : new PlayerLink({
+  onMe(me) {
+    state.me = me;
+  },
+  onRulebook: (rules) => syncRulebook(rules),
+  onRace(board) {
+    state.race = board;
+  },
+  onAward: (text) => showToast(text),
+  onNewGame() {
+    state.deaths = 0;
+    state.runTime = 0;
+    loadStage(0);
+    showBanner('A NEW GAME BEGINS', 'Every law is forgotten.');
+  },
+  onFeed() {},
+});
+const touch = HOST ? null : new TouchControls(document.getElementById('touch'));
 
 // ---------------------------------------------------------------- points
 // Which colony's island was the runner last standing on?
@@ -101,13 +146,21 @@ function currentZone() {
   return box && box.colony !== undefined ? COLONIES[box.colony] : null;
 }
 
-function rewardDeath() {
+// rule: the law that caused the death, if one did
+function rewardDeath(rule = null) {
   const zone = currentZone();
+  if (!HOST) {
+    // the server pays the colony and the law's author
+    link.reportDeath(zone ? zone.id : null, rule ? rule.id : null);
+    return;
+  }
+  if (crowd.raceActive) return;   // phones are racing: the big screen's runner is just practice
   if (zone) crowd.awardColony(zone.id, POINTS_DEATH_IN_ZONE, `The runner fell in ${zone.name} territory`);
 }
 
 function rewardLaw(rule, what) {
-  if (!rule.author) return;
+  if (!HOST || !rule.author) return;     // phones: the server pays the author from the death report
+  if (crowd.raceActive) return;          // phones are racing: the big screen's runner is just practice
   crowd.awardPlayer(
     rule.author.pid,
     POINTS_LAW_STRIKES,
@@ -132,7 +185,7 @@ function showOverlay(title, sub) {
 
 // ---------------------------------------------------------------- stages & rounds
 function loadStage(index) {
-  state.stageIndex = index % LEVELS.length;
+  state.stageIndex = index;
   state.level = buildLevel(state.stageIndex);
   if (state.runner) state.runner.setLevel(state.level);
   else state.runner = new Runner(state.level);
@@ -145,10 +198,11 @@ function loadStage(index) {
   cam.facing = Math.PI;
   hud.stage.textContent = state.level.name;
   hud.overlay.classList.remove('show');
+  if (link) link.reportStage(index + 1);
 }
 
-function killRunner(reason) {
-  rewardDeath();               // before respawning, while we still know where it fell
+function killRunner(reason, rule = null) {
+  rewardDeath(rule);           // before respawning, while we still know where it fell
   state.deaths++;
   state.runner.respawn();
   engine.resetLife();
@@ -172,11 +226,11 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   keys[k] = true;
   if (k === ' ' && !e.repeat) jumpBuffer = JUMP_BUFFER;
-  if (k === 'enter' && state.phase !== 'playing') {
+  if (k === 'enter' && HOST && state.phase !== 'playing') {
     loadStage(state.phase === 'clear' ? state.stageIndex + 1 : state.stageIndex);
   }
   if (k === 'r') loadStage(state.stageIndex);
-  if (k === 'j') crowd.toggleBigQR();
+  if (k === 'j' && crowd) crowd.toggleBigQR();
   if (k === 'q') {
     perf.auto = false;                                        // you chose: stop adjusting by itself
     const name = world.setQuality((world.quality + 1) % 3);
@@ -196,10 +250,16 @@ const TURN_SPEED = 2.8;   // radians per second
 // A / D turn the runner, W / S walk forward and back along where it faces.
 function readInput(dt) {
   let turn = (keys['a'] || keys['arrowleft'] ? 1 : 0) - (keys['d'] || keys['arrowright'] ? 1 : 0);
+  let f = (keys['w'] || keys['arrowup'] ? 1 : 0) - (keys['s'] || keys['arrowdown'] ? 1 : 0);
+  if (touch) {
+    // thumbstick: sideways turns, up/down walks
+    turn = Math.max(-1, Math.min(1, turn - touch.x));
+    f = Math.max(-1, Math.min(1, f - touch.y));
+    if (touch.takeJump()) jumpBuffer = JUMP_BUFFER;
+  }
   if (Math.cos(cam.roll) < 0) turn = -turn;   // upside-down camera: keep "left" looking left
   cam.facing += turn * TURN_SPEED * dt;
 
-  const f = (keys['w'] || keys['arrowup'] ? 1 : 0) - (keys['s'] || keys['arrowdown'] ? 1 : 0);
   return {
     moveX: Math.sin(cam.facing) * f,
     moveZ: Math.cos(cam.facing) * f,
@@ -217,10 +277,10 @@ canvas.addEventListener('wheel', (e) => {
 // ---------------------------------------------------------------- update
 function handleActions(actions) {
   for (const a of actions) {
-    if (a.type === 'fired') ui.flash(a.rule.id);
+    if (a.type === 'fired' && ui) ui.flash(a.rule.id);
     if (a.type === 'kill') {
       rewardLaw(a.rule, 'struck down');
-      killRunner(`Rule ${a.rule.id}: ${a.rule.text}`);
+      killRunner(`Rule ${a.rule.id}: ${a.rule.text}`, a.rule);
       return true;
     }
     if (a.type === 'spawn') {
@@ -251,7 +311,8 @@ function update(dt) {
   if (state.phase !== 'playing') return;
 
   jumpBuffer = Math.max(0, jumpBuffer - dt);
-  state.timeLeft -= dt;
+  state.runTime += dt;
+  if (HOST) state.timeLeft -= dt;
   if (state.timeLeft <= 0) {
     state.timeLeft = 0;
     state.phase = 'over';
@@ -274,8 +335,14 @@ function update(dt) {
     }
     if (ev.type === 'exit') {
       state.phase = 'clear';
-      crowd.nextRound();
-      showOverlay('STAGE CLEAR', 'The laws remain. Press Enter for the next stage.');
+      if (HOST) {
+        crowd.nextRound();
+        showOverlay('STAGE CLEAR', 'The laws remain. Press Enter for the next stage.');
+      } else {
+        // phones go straight on: the race doesn't wait
+        showOverlay(`STAGE ${state.stageIndex + 1} CLEARED`, 'Deeper…');
+        setTimeout(() => loadStage(state.stageIndex + 1), 1400);
+      }
       return;
     }
     if (handleActions(engine.handle(ev))) return;
@@ -292,7 +359,7 @@ function update(dt) {
     if (ev.type === 'kill') {
       const who = spiritTitle(ev.enemy.type);
       if (ev.rule) rewardLaw(ev.rule, `summoned the ${who} that struck down`);
-      killRunner(ev.rule ? `Rule ${ev.rule.id}: a ${who} took the runner` : `A ${who} took the runner`);
+      killRunner(ev.rule ? `Rule ${ev.rule.id}: a ${who} took the runner` : `A ${who} took the runner`, ev.rule);
       return;
     }
   }
@@ -331,16 +398,29 @@ function updateCamera(dt) {
   world.camera.lookAt(cam.target);
 }
 
+function clock(sec) {
+  const m = Math.floor(sec / 60);
+  return `${m}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+}
+
 function updateHUD() {
-  const t = Math.ceil(state.timeLeft);
   const zone = currentZone();
-  hud.stats.textContent = `⏱ ${t}s   ✝ ${state.deaths}   📜 ${engine.rules.length}`;
+  if (HOST) {
+    hud.stats.textContent = `⏱ ${Math.ceil(state.timeLeft)}s   ✝ ${state.deaths}   📜 ${engine.rules.length}`;
+  } else {
+    const rank = state.me && state.me.rank ? `#${state.me.rank}  ` : '';
+    hud.stats.textContent = `${rank}✝ ${state.deaths}  ⏱ ${clock(state.runTime)}`;
+  }
   hud.zone.textContent = zone ? `${zone.name} territory` : '';
   hud.zone.style.color = zone ? zone.color : '';
 }
 
 // ---------------------------------------------------------------- sizing & loop
 function resize() {
+  if (!HOST) {                       // phones: the whole screen
+    world.resize(window.innerWidth, window.innerHeight);
+    return;
+  }
   const w = view.clientWidth;
   const h = Math.round(w * 9 / 16);
   view.style.height = h + 'px';
@@ -395,10 +475,24 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-loadStage(0);
-resize();
-cam.target.set(...state.runner.pos);
-requestAnimationFrame(frame);
+async function start() {
+  loadStage(0);
+  resize();
+  cam.target.set(...state.runner.pos);
+  if (!HOST) {
+    world.setQuality(0);             // phones start light; automatic quality raises it if there's room
+    cam.dist = 7.5;
+    const me = await link.start();
+    if (!me) {                       // not joined yet: go and join first
+      location.href = '/join';
+      return;
+    }
+    // pick up where you got to
+    if (me.best > 1) loadStage(me.best - 1);
+  }
+  requestAnimationFrame(frame);
+}
+start();
 
 // Handy in the browser console while developing: laws.engine.rules, laws.state …
-window.laws = { engine, state, PHYS, world, cam, crowd, enemies };
+window.laws = { engine, state, PHYS, world, cam, crowd, enemies, link, MODE };

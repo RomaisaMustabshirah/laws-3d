@@ -10,6 +10,7 @@ export class Crowd {
   constructor({ onProposal }) {
     this.onProposal = onProposal;
     this.online = false;
+    this.raceActive = false;      // phones are running: the big screen's own runner is just practice
     this.colonies = [];
     this.players = [];
     this.joinUrl = '';
@@ -24,6 +25,7 @@ export class Crowd {
       bigCode: document.getElementById('big-qr-code'),
       bigUrl: document.getElementById('big-qr-url'),
       newGame: document.getElementById('new-game'),
+      race: document.getElementById('race-board'),
     };
     this.el.newGame.addEventListener('click', () => this.post('/api/host/reset', {}));
     this.connect();
@@ -78,7 +80,9 @@ export class Crowd {
       this.players = msg.players;
       this.renderScores(msg.colonies);
       (msg.feed || []).forEach((item) => this.addFeed(item));
+      this.renderRace(msg.race || []);
     }
+    if (msg.type === 'race') this.renderRace(msg.board);
     if (msg.type === 'scores') {
       this.players = msg.players;
       this.renderScores(msg.colonies);
@@ -127,12 +131,18 @@ export class Crowd {
     return this.post('/api/host/round', {});
   }
 
-  // Phones show the rulebook too. overruled: Map(ruleId → { by }) from the engine.
+  // Every phone runs its own course under the same laws, so they get the full rules.
+  // The author's pid goes to the server only (it pays them); the server never re-broadcasts it.
+  // overruled: Map(ruleId → { by }) from the engine.
   pushRulebook(rules, overruled) {
     const list = rules.map((r) => ({
       id: r.id,
       text: r.text,
-      author: r.author ? { name: r.author.name, colony: r.author.colony } : null,
+      when: r.when,
+      target: r.target,
+      do: r.do,
+      for: r.for,
+      author: r.author ? { pid: r.author.pid, name: r.author.name, colony: r.author.colony } : null,
       overruledBy: overruled.has(r.id) ? overruled.get(r.id).by : null,
     }));
     return this.post('/api/host/rulebook', { rules: list });
@@ -158,6 +168,44 @@ export class Crowd {
       row.append(name, pts);
       box.appendChild(row);
     }
+  }
+
+  // The live race: every phone's runner, best stage first.
+  renderRace(board) {
+    this.raceActive = board.some((r) => r.running);
+    const box = this.el.race;
+    if (!box) return;
+    box.replaceChildren();
+    if (!board.length) {
+      const p = document.createElement('p');
+      p.className = 'muted';
+      p.textContent = 'No one is running yet. Scan the code and press Enter the Culling.';
+      box.appendChild(p);
+      return;
+    }
+    const top = Math.max(...board.map((r) => r.best), 1);
+    board.slice(0, 12).forEach((r, i) => {
+      const row = document.createElement('div');
+      row.className = 'race-row' + (r.running ? '' : ' idle');
+      const c = this.colonies.find((x) => x.id === r.colony);
+      const rank = document.createElement('span');
+      rank.className = 'race-rank';
+      rank.textContent = i + 1;
+      const name = document.createElement('span');
+      name.className = 'race-name';
+      name.textContent = r.name;
+      if (c) name.style.color = c.color;
+      const bar = document.createElement('span');
+      bar.className = 'race-bar';
+      const fill = document.createElement('span');
+      fill.style.width = `${(r.best / top) * 100}%`;
+      if (c) fill.style.background = c.color;
+      bar.appendChild(fill);
+      const stage = document.createElement('b');
+      stage.textContent = `Stage ${r.best}`;
+      row.append(rank, name, bar, stage);
+      box.appendChild(row);
+    });
   }
 
   addFeed(item) {

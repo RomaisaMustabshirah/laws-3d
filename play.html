@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#070407" />
+  <title>Laws — run</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="play.css" />
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body data-mode="player">
+  <div id="view">
+    <canvas id="game"></canvas>
+
+    <div id="hud">
+      <span id="hud-stage"></span>
+      <span id="hud-zone"></span>
+      <span id="hud-stats"></span>
+    </div>
+
+    <div id="banner">
+      <div id="banner-title"></div>
+      <div id="banner-text"></div>
+    </div>
+
+    <div id="overlay">
+      <div id="overlay-title"></div>
+      <div id="overlay-sub"></div>
+    </div>
+
+    <div id="toast"></div>
+
+    <a id="laws-btn" href="/join">📜 Laws</a>
+    <div id="rotate-hint">Turn your phone sideways for a better view</div>
+
+    <!-- thumbstick and jump button (touch.js) -->
+    <div id="touch"></div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

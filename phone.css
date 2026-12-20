@@ -145,3 +145,36 @@ summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 
 #feed { list-style: none; padding: 0; margin: 0; color: var(--muted); font-size: 13px; }
 #feed li { padding: 5px 0; border-bottom: 1px solid var(--line); }
+
+.run-btn {
+  display: block;
+  margin: 16px 0 4px;
+  padding: 16px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #c4182e, #7a0a18);
+  border: 1px solid rgba(233, 194, 122, 0.5);
+  color: var(--gold);
+  font-size: 18px;
+  font-weight: bold;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: 0 0 20px rgba(196, 24, 46, 0.45);
+}
+.hint { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
+
+.race-row {
+  display: grid;
+  grid-template-columns: 22px 1fr 70px;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 5px;
+  background: var(--panel);
+  border-left: 4px solid;
+  border-radius: 4px;
+  font-size: 14px;
+}
+.race-row.me { outline: 1px solid var(--gold); }
+.race-row.idle { opacity: 0.55; }
+.race-row b { color: var(--gold); text-align: right; }
+.race-row .rk { color: var(--muted); }

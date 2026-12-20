@@ -62,6 +62,7 @@ function enter(data) {
   renderMe();
   renderRules(data.rulebook || []);
   renderColonies(data.colonies || []);
+  renderRace(data.race || []);
   listen();
 }
 
@@ -77,6 +78,7 @@ function listen() {
     if (msg.type === 'feed') addFeed(msg.item);
     if (msg.type === 'award') toast(`+${msg.amount} — ${msg.reason}`);
     if (msg.type === 'verdict') onVerdict(msg);
+    if (msg.type === 'race') renderRace(msg.board);
   };
 }
 
@@ -142,6 +144,33 @@ function renderColonies(colonies) {
     div.append(name, pts);
     box.appendChild(div);
   }
+}
+
+function renderRace(board) {
+  const box = $('race');
+  box.replaceChildren();
+  if (!board.length) {
+    const p = document.createElement('p');
+    p.className = 'hint';
+    p.textContent = 'No one has entered yet. Be the first.';
+    box.appendChild(p);
+    return;
+  }
+  board.slice(0, 15).forEach((r, i) => {
+    const row = document.createElement('div');
+    const mine = me && r.name === me.name && r.colony === me.colony;
+    row.className = 'race-row' + (mine ? ' me' : '') + (r.running ? '' : ' idle');
+    row.style.borderLeftColor = colonyOf(r.colony).color;
+    const rk = document.createElement('span');
+    rk.className = 'rk';
+    rk.textContent = i + 1;
+    const name = document.createElement('span');
+    name.textContent = r.name + (mine ? ' (you)' : '');
+    const st = document.createElement('b');
+    st.textContent = `Stage ${r.best}`;
+    row.append(rk, name, st);
+    box.appendChild(row);
+  });
 }
 
 function addFeed(item) {

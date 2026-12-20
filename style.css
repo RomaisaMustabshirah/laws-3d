@@ -371,3 +371,22 @@ button:hover { filter: brightness(1.1); }
   font-style: italic;
   opacity: 0.8;
 }
+
+/* ---------------------------------------------------------------- the race */
+#race-board { margin-bottom: 14px; }
+.race-row {
+  display: grid;
+  grid-template-columns: 20px 90px 1fr 64px;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.race-row.idle { opacity: 0.5; }
+.race-row:first-child { background: rgba(233, 194, 122, 0.08); }
+.race-rank { color: var(--muted); text-align: right; }
+.race-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: bold; }
+.race-bar { height: 6px; background: rgba(255, 255, 255, 0.06); border-radius: 3px; overflow: hidden; }
+.race-bar span { display: block; height: 100%; border-radius: 3px; }
+.race-row b { color: var(--gold); text-align: right; }

@@ -171,7 +171,7 @@ export function makeSky() {
 export function makeAbyssMaterial() {
   return new THREE.ShaderMaterial({
     fog: false,
-    uniforms: { time: { value: 0 }, dark: { value: 0 } },
+    uniforms: { time: { value: 0 }, dark: { value: 0 }, center: { value: new THREE.Vector2(8, -6) } },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       varying vec3 vWorld;
@@ -185,6 +185,7 @@ export function makeAbyssMaterial() {
       varying vec3 vWorld;
       uniform float time;
       uniform float dark;
+      uniform vec2 center;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p);
@@ -202,7 +203,7 @@ export function makeAbyssMaterial() {
         float n = fbm(p + vec2(q, -q) * 2.2 + time * 0.03);
         vec3 col = mix(vec3(0.02, 0.0, 0.005), vec3(0.32, 0.015, 0.03), smoothstep(0.4, 0.8, n));
         col += vec3(1.0, 0.25, 0.08) * pow(smoothstep(0.66, 0.92, n), 3.0) * 1.3;   // bright veins
-        float fade = smoothstep(90.0, 30.0, length(vWorld.xz - vec2(8.0, -6.0)));  // melt into the void
+        float fade = smoothstep(110.0, 40.0, length(vWorld.xz - center));  // melt into the void
         col *= mix(0.25, 1.0, fade) * (1.0 - dark * 0.7);
         gl_FragColor = vec4(col, 1.0);
       }`,

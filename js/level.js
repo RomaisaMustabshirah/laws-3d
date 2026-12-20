@@ -37,13 +37,13 @@ function EXIT(x, yTop, z) {
 }
 
 // The lava sea under everything.
-function LAVA_SEA(y, size = 140) {
-  return { min: [-size / 2, y - 2, -size / 2], max: [size / 2, y, size / 2], fixed: 'lava' };
+function LAVA_SEA(y, size = 140, cx = 0, cz = 0) {
+  return { min: [cx - size / 2, y - 2, cz - size / 2], max: [cx + size / 2, y, cz + size / 2], fixed: 'lava' };
 }
 
 function stageOne() {
   return {
-    name: 'Stage 1 — The Ascent',
+    name: 'The Ascent',
     start: [0, 0, 1.5],
     boxes: [
       LAVA_SEA(-6),
@@ -80,21 +80,146 @@ function stageTwo() {
   boxes.push(EXIT(last[0], last[1], last[2]));
   boxes.push(P(0, 24, 0, 40, 40, 'gray', 1));    // ceiling
   return {
-    name: 'Stage 2 — The Spiral',
+    name: 'The Spiral',
     start: [7, 0, 0],
     boxes,
   };
 }
 
-export const LEVELS = [stageOne, stageTwo];
+// ---------------------------------------------------------------- generated stages
+// From stage 3 on, stages are generated: every stage number always builds the same course,
+// and each one is a little harder — smaller islands, wider gaps, steeper climbs, more spikes.
 
+const STAGE_NAMES = [
+  'The Ascent', 'The Spiral', 'The Narrowing', 'Broken Steps', 'The Ossuary',
+  'Thin Air', 'The Long Fall', 'Bone Bridges', 'The Gallows', 'The Last Shrine',
+];
+
+export function stageName(n) {
+  return STAGE_NAMES[n - 1] || `Depth ${n}`;
+}
+
+function seeded(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+// The jump: height ≈ 2.4, and about 5 units of reach at full speed on level ground.
+// Gaps are kept well inside that, tighter when the next island is higher.
+function generateStage(n) {
+  const r = seeded(n * 7919 + 17);
+  const d = Math.min(1, (n - 3) / 10);                  // 0 at stage 3 → 1 at stage 13+
+  const count = 9 + Math.floor(d * 6) + Math.floor(r() * 3);
+  const palette = ['red', 'blue', 'green', 'gray'];
+
+  const boxes = [];
+  const islands = [];      // in climbing order
+  const waypoints = [];    // where an autopilot should aim (used by tests)
+
+  // start island
+  let cx = 0, cy = 0, cz = 0, size = 6;
+  boxes.push(P(0, 0, 0, 6, 6, 'gray'));
+  islands.push({ x: 0, y: 0, z: 0, w: 6, d: 6 });
+  waypoints.push([0, 0, 0]);
+
+  let heading = r() * Math.PI * 2;
+  let lastColor = 'gray';
+  let afterWalkway = null;   // after a long walkway, carry straight on off its far end
+
+  for (let i = 0; i < count; i++) {
+    const last = islands[islands.length - 1];
+    heading += (r() - 0.5) * 1.6;                       // wander
+    if (afterWalkway !== null) heading = afterWalkway;
+
+    // how much higher (or lower) the next island is
+    const steps = d > 0.3 ? [0, 0.75, 1.25, 1.5, -1] : [0, 0.75, 1.25, -1];
+    const dy = steps[Math.floor(r() * steps.length)];
+    // the gap between islands
+    let gap = 1.2 + d * 1.0 + r() * 0.6;
+    gap = Math.min(gap, dy > 1 ? 2.0 : 2.7);
+
+    // sometimes a long walkway with a spike strip to jump
+    const long = i > 0 && i < count - 1 && r() < 0.15 + d * 0.2;
+    let w, dd;
+    let dirX = Math.sin(heading), dirZ = Math.cos(heading);
+    afterWalkway = null;
+    if (long) {
+      // long walkways run along x or z
+      if (Math.abs(dirX) > Math.abs(dirZ)) { dirX = Math.sign(dirX); dirZ = 0; w = 9.5; dd = 2.6; }
+      else { dirX = 0; dirZ = Math.sign(dirZ); w = 2.6; dd = 9.5; }
+      afterWalkway = Math.atan2(dirX, dirZ);
+    } else {
+      const s = Math.max(2.0, 3.2 - d * 1.2 + (r() - 0.5) * 0.5);
+      w = s; dd = s;
+    }
+    if (i === count - 1) { w = 4; dd = 4; }              // the exit island
+
+    // distance from centre to centre along the heading, so the edge-to-edge gap is `gap`:
+    // how far you walk from an island's centre, in this direction, before you step off its edge
+    const exitDist = (iw, id) => Math.min(
+      Math.abs(dirX) > 1e-6 ? iw / 2 / Math.abs(dirX) : Infinity,
+      Math.abs(dirZ) > 1e-6 ? id / 2 / Math.abs(dirZ) : Infinity
+    );
+    const halfLast = exitDist(last.w, last.d);
+    const halfNext = exitDist(w, dd);
+    const dist = halfLast + gap + halfNext;
+    cx = last.x + dirX * dist;
+    cz = last.z + dirZ * dist;
+    // never drop down onto a spiked walkway: a falling jump carries you onto the spikes
+    cy = last.y + (i === 0 || long ? Math.max(0, dy) : dy);
+
+    let color = palette[Math.floor(r() * palette.length)];
+    if (color === lastColor) color = palette[(palette.indexOf(color) + 1) % palette.length];
+    lastColor = color;
+    if (i === count - 1) color = 'gray';
+
+    boxes.push(P(cx, cy, cz, w, dd, color));
+    islands.push({ x: cx, y: cy, z: cz, w, d: dd });
+
+    if (long) {
+      // spikes across the middle — past where a running jump lands, so you have to jump them
+      const sx = cx, sz = cz;
+      boxes.push(SPIKES(sx, cy, sz, dirX ? 0.9 : w, dirZ ? 0.9 : dd));
+      // aim for the far end of the walkway
+      waypoints.push([cx + dirX * (w / 2 - 0.6), cy, cz + dirZ * (dd / 2 - 0.6)]);
+    } else {
+      waypoints.push([cx, cy, cz]);
+    }
+  }
+
+  const exit = islands[islands.length - 1];
+  boxes.push(EXIT(exit.x, exit.y, exit.z));
+
+  // a sea underneath and a sky-floor above, sized to the course
+  const xs = islands.map((i) => i.x), zs = islands.map((i) => i.z), ys = islands.map((i) => i.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs);
+  const midX = (minX + maxX) / 2, midZ = (minZ + maxZ) / 2;
+  const span = Math.max(maxX - minX, maxZ - minZ);
+  boxes.unshift(LAVA_SEA(Math.min(...ys) - 6, span + 120, midX, midZ));
+  boxes.push(P(midX, Math.max(...ys) + 10, midZ, maxX - minX + 14, maxZ - minZ + 14, 'gray', 1));
+
+  return { name: stageName(n), start: [0, 0, 0], boxes, waypoints };
+}
+
+// index 0 = stage 1. Stages 1 and 2 are hand-made; every stage after that is generated.
 export function buildLevel(index) {
-  const def = LEVELS[index % LEVELS.length]();
+  const n = index + 1;
+  const def = n === 1 ? stageOne() : n === 2 ? stageTwo() : generateStage(n);
+  def.number = n;
+  def.name = `Stage ${n} — ${def.name}`;
   def.boxes.forEach((b, i) => {
     b.id = i;
     b.offset = 0;      // how far a drifting block has slid from home (x axis)
   });
   assignColonies(def);
+  // the middle of the course, for placing the sky, the eye and the abyss
+  const isl = def.boxes.filter((b) => b.colony !== undefined);
+  const xs = isl.map((b) => (b.min[0] + b.max[0]) / 2), zs = isl.map((b) => (b.min[2] + b.max[2]) / 2);
+  def.center = [(Math.min(...xs) + Math.max(...xs)) / 2, 0, (Math.min(...zs) + Math.max(...zs)) / 2];
+  def.lowest = Math.min(...def.boxes.filter((b) => b.fixed === 'lava').map((b) => b.max[1]));
   return def;
 }
 

@@ -1,0 +1,119 @@
+/* play.css — the phone runner: the game fills the screen, controls float on top. */
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  touch-action: none;              /* no scrolling or zooming while you play */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  border: none;
+  border-radius: 0;
+}
+#game { width: 100%; height: 100%; }
+
+#hud {
+  padding: max(10px, env(safe-area-inset-top)) 14px 0;
+  font-size: 13px;
+}
+
+#banner { top: 18%; }
+#banner-title { font-size: 15px; }
+#banner-text { font-size: 15px; }
+#overlay-title { font-size: 28px; text-align: center; }
+#toast { bottom: auto; top: 46px; }
+
+#laws-btn {
+  position: absolute;
+  top: max(34px, calc(env(safe-area-inset-top) + 26px));
+  left: 12px;
+  padding: 6px 12px;
+  border-radius: 16px;
+  background: rgba(20, 6, 10, 0.75);
+  border: 1px solid rgba(233, 194, 122, 0.4);
+  color: var(--gold);
+  font-size: 13px;
+  text-decoration: none;
+  z-index: 5;
+}
+
+#rotate-hint {
+  display: none;
+  position: absolute;
+  top: 34px;
+  right: 12px;
+  font-size: 11px;
+  color: var(--muted);
+}
+@media (orientation: portrait) {
+  #rotate-hint { display: block; }
+}
+
+/* ---------------- touch controls ---------------- */
+#touch {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.stick-zone {
+  position: absolute;
+  left: 0;
+  top: 80px;
+  bottom: 0;
+  width: 55%;
+  pointer-events: auto;
+}
+.stick-base {
+  position: fixed;
+  width: 110px;
+  height: 110px;
+  margin: -55px 0 0 -55px;
+  border-radius: 50%;
+  border: 2px solid rgba(233, 194, 122, 0.35);
+  background: rgba(60, 4, 12, 0.25);
+  opacity: 0;
+  transition: opacity 0.15s;
+  pointer-events: none;
+}
+.stick-base.on { opacity: 1; }
+.stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 50%;
+  background: rgba(233, 194, 122, 0.6);
+  box-shadow: 0 0 14px rgba(255, 60, 40, 0.6);
+}
+.jump-btn {
+  position: absolute;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(26px, env(safe-area-inset-bottom));
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  border: 2px solid rgba(233, 194, 122, 0.6);
+  background: rgba(150, 12, 30, 0.45);
+  color: var(--gold);
+  font-family: inherit;
+  font-weight: bold;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  pointer-events: auto;
+  touch-action: none;
+}
+.jump-btn.down { background: rgba(220, 30, 50, 0.7); transform: scale(0.94); }
+
+/* on a computer (no touch), hide the on-screen controls — use the keyboard */
+@media (hover: hover) and (pointer: fine) {
+  .stick-zone, .jump-btn { display: none; }
+}

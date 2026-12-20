@@ -205,6 +205,12 @@ export class World {
 
     const islands = level.boxes.filter((b) => b.colony !== undefined);
 
+    // the Arbiter's eye watches each course from beyond its far side
+    const [cx, , cz] = level.center;
+    this.eye.group.position.set(cx, level.lowest + 9, cz - 150);
+    this.eye.group.lookAt(cx, level.lowest + 10, cz);
+    this.abyssGlow.position.set(cx, level.lowest + 2, cz);
+
     for (const box of level.boxes) {
       const size = [0, 1, 2].map((a) => box.max[a] - box.min[a]);
       const center = [0, 1, 2].map((a) => (box.max[a] + box.min[a]) / 2);
@@ -212,6 +218,7 @@ export class World {
       if (box.fixed === 'lava') {
         // the abyss: a churning sheet instead of a box
         const mat = makeAbyssMaterial();
+        mat.uniforms.center.value.set(level.center[0], level.center[2]);
         const sea = new THREE.Mesh(new THREE.PlaneGeometry(size[0] * 1.6, size[2] * 1.6, 1, 1), mat);
         sea.rotation.x = -Math.PI / 2;
         sea.position.set(center[0], box.max[1], center[2]);

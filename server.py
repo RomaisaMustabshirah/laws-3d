@@ -29,6 +29,9 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 PROPOSE_COST = 20       # points a law costs
 START_POINTS = 20       # everyone can afford one law straight away
 STAGNANT_ROUNDS = 3     # rounds with no score change before your powers are sealed
+RACE_NEW_STAGE = 5      # a runner reaching a stage for the first time earns this
+RACE_ZONE_DEATH = 2     # a runner dies on your colony's island: every member earns this
+RACE_LAW_KILL = 5       # your law kills another player's runner: you earn this
 COLONIES = [
     {"id": 0, "name": "Amber", "color": "#ffb020"},
     {"id": 1, "name": "Violet", "color": "#a970ff"},
@@ -38,7 +41,9 @@ COLONIES = [
 lock = threading.Lock()
 players = {}            # pid -> player dict
 proposals = {}          # proposal id -> {pid, rule, at}
-rulebook = []           # latest rulebook sent by the game, shown on phones
+rulebook = []           # latest rulebook sent by the game (full rules, authors' pids included — never broadcast)
+game_start = time.time()
+race_dirty = False      # the race board changed and should be re-sent
 feed = []               # recent happenings, newest last
 round_no = 0
 clients = []            # list of {"q": Queue, "role": "host"|"phone", "pid": str|None}
@@ -57,8 +62,8 @@ def lan_ip():
         s.close()
 
 
-def public(p):
-    """What a phone may see about a player."""
+def own(p):
+    """What a player may see about themselves (includes their secret pid)."""
     return {
         "pid": p["pid"],
         "name": p["name"],
@@ -67,7 +72,56 @@ def public(p):
         "earned": p["earned"],
         "frozen": p["frozen"],
         "pending": p["pending"],
+        "stage": p["stage"],
+        "best": p["best"],
+        "rank": rank_of(p),
     }
+
+
+def rank_of(p):
+    """This player's place in the race (1 = leading), or None before they've run."""
+    if p["best"] <= 0:
+        return None
+    ahead = sum(1 for q in players.values()
+                if q["best"] > p["best"] or (q["best"] == p["best"] and 0 < q["best_at"] < p["best_at"]))
+    return ahead + 1
+
+
+def public(p):
+    """What everyone may see about a player — never the pid, or anyone could act as them."""
+    return {
+        "name": p["name"],
+        "colony": p["colony"],
+        "earned": p["earned"],
+        "frozen": p["frozen"],
+    }
+
+
+def public_rulebook():
+    """The rulebook as phones see it: full rules, but authors without their pids."""
+    out = []
+    for r in rulebook:
+        r = dict(r)
+        if isinstance(r.get("author"), dict):
+            r["author"] = {"name": r["author"].get("name"), "colony": r["author"].get("colony")}
+        out.append(r)
+    return out
+
+
+def race_board():
+    """Everyone who has run, best stage first; ties go to whoever got there sooner."""
+    now = time.time()
+    runners = [p for p in players.values() if p["best"] > 0]
+    runners.sort(key=lambda p: (-p["best"], p["best_at"]))
+    return [{
+        "name": p["name"],
+        "colony": p["colony"],
+        "stage": p["stage"],
+        "best": p["best"],
+        "time": round(p["best_at"], 1),
+        "deaths": p["deaths"],
+        "running": now - p["last_seen"] < 8,
+    } for p in runners]
 
 
 def colony_scores():
@@ -107,7 +161,21 @@ def touch_player(p):
 
 
 def push_player(p):
-    send({"type": "you", "player": public(p)}, pid=p["pid"])
+    send({"type": "you", "player": own(p)}, pid=p["pid"])
+
+
+def race_loop():
+    """Send the race board at most twice a second, so many runners don't flood every phone."""
+    global race_dirty
+    while True:
+        time.sleep(0.5)
+        with lock:
+            if race_dirty:
+                race_dirty = False
+                send({"type": "race", "board": race_board()})
+                for p in players.values():
+                    if p["best"] > 0:
+                        push_player(p)      # ranks may have changed
 
 
 def push_scores():
@@ -151,6 +219,9 @@ class Handler(SimpleHTTPRequestHandler):
         if url.path in ("/join", "/join/"):
             self.path = "/join.html"
             return super().do_GET()
+        if url.path in ("/play", "/play/"):
+            self.path = "/play.html"
+            return super().do_GET()
         if url.path == "/api/info":
             return self.json_out({
                 "joinUrl": f"http://{lan_ip()}:{PORT}/join",
@@ -164,7 +235,8 @@ class Handler(SimpleHTTPRequestHandler):
                 p = players.get(pid)
                 if not p:
                     return self.json_out({"error": "unknown player"}, 404)
-                return self.json_out({"player": public(p), "rulebook": rulebook, "colonies": colony_scores()})
+                return self.json_out({"player": own(p), "rulebook": public_rulebook(), "colonies": colony_scores(),
+                                      "race": race_board()})
         if url.path == "/api/events":
             return self.events(parse_qs(url.query))
         if url.path.startswith("/api/"):
@@ -187,14 +259,15 @@ class Handler(SimpleHTTPRequestHandler):
             clients.append(client)
             if role == "host":
                 q.put(json.dumps({"type": "hello", "players": [public(p) for p in players.values()],
-                                  "colonies": colony_scores(), "feed": feed[-10:]}))
+                                  "colonies": colony_scores(), "feed": feed[-10:], "race": race_board()}))
                 print("  game screen connected")
             else:
                 q.put(json.dumps({"type": "scores", "colonies": colony_scores(),
                                   "players": [public(p) for p in players.values()]}))
-                q.put(json.dumps({"type": "rulebook", "rules": rulebook}))
+                q.put(json.dumps({"type": "rulebook", "rules": public_rulebook()}))
+                q.put(json.dumps({"type": "race", "board": race_board()}))
                 if pid in players:
-                    q.put(json.dumps({"type": "you", "player": public(players[pid])}))
+                    q.put(json.dumps({"type": "you", "player": own(players[pid])}))
         try:
             while True:
                 try:
@@ -216,6 +289,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_HEAD(self):
         if urlparse(self.path).path in ("/join", "/join/"):
             self.path = "/join.html"
+        if urlparse(self.path).path in ("/play", "/play/"):
+            self.path = "/play.html"
         return super().do_HEAD()
 
     def do_POST(self):
@@ -231,6 +306,8 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/host/rulebook": self.set_rulebook,
             "/api/host/round": self.next_round,
             "/api/host/reset": self.reset,
+            "/api/run/progress": self.run_progress,
+            "/api/run/death": self.run_death,
         }
         fn = routes.get(path)
         if not fn:
@@ -245,13 +322,15 @@ class Handler(SimpleHTTPRequestHandler):
             colony = sizes.index(min(sizes))
             pid = secrets.token_urlsafe(9)
             p = {"pid": pid, "name": name, "colony": colony, "points": START_POINTS, "earned": 0,
-                 "frozen": False, "pending": False, "last_change": round_no}
+                 "frozen": False, "pending": False, "last_change": round_no,
+                 "stage": 0, "best": 0, "best_at": 0.0, "deaths": 0, "last_seen": 0.0}
             players[pid] = p
             send({"type": "join", "player": public(p)}, role="host")
             add_feed(f"{name} joined the {COLONIES[colony]['name']} colony", colony)
             push_scores()
             print(f"  + {name} joined {COLONIES[colony]['name']}")
-            return self.json_out({"player": public(p), "rulebook": rulebook, "colonies": colony_scores()})
+            return self.json_out({"player": own(p), "rulebook": public_rulebook(), "colonies": colony_scores(),
+                                  "race": race_board()})
 
     def propose(self, body):
         pid = body.get("pid")
@@ -331,7 +410,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json_out({"error": "rules must be a list"}, 400)
         with lock:
             rulebook = rules[:100]
-            send({"type": "rulebook", "rules": rulebook}, role="phone")
+            send({"type": "rulebook", "rules": public_rulebook()}, role="phone")
             return self.json_out({"ok": True})
 
     def next_round(self, body):
@@ -351,14 +430,90 @@ class Handler(SimpleHTTPRequestHandler):
 
     def reset(self, body):
         """New game: everyone back to the starting points (players stay joined)."""
-        global round_no
+        global round_no, game_start, race_dirty
         with lock:
             round_no = 0
             proposals.clear()
+            game_start = time.time()
             for p in players.values():
-                p.update(points=START_POINTS, earned=0, frozen=False, pending=False, last_change=0)
+                p.update(points=START_POINTS, earned=0, frozen=False, pending=False, last_change=0,
+                         stage=0, best=0, best_at=0.0, deaths=0)
                 push_player(p)
             add_feed("A new game begins. Every law is forgotten.")
+            send({"type": "newgame"})
+            race_dirty = True
+            push_scores()
+            return self.json_out({"ok": True})
+
+    # ---------- racing: every phone runs the course itself
+    def run_progress(self, body):
+        """A phone reports where its runner is. Reaching a new stage earns points."""
+        global race_dirty
+        with lock:
+            p = players.get(body.get("pid"))
+            if not p:
+                return self.json_out({"error": "unknown player"}, 404)
+            try:
+                stage = max(1, min(999, int(body.get("stage", 1))))
+            except (TypeError, ValueError):
+                return self.json_out({"error": "bad stage"}, 400)
+            p["last_seen"] = time.time()
+            if stage != p["stage"]:
+                race_dirty = True
+            p["stage"] = stage
+            if stage > p["best"]:
+                # only one stage at a time can be claimed: you can't skip ahead
+                if stage > p["best"] + 1 and p["best"] > 0:
+                    stage = p["best"] + 1
+                    p["stage"] = stage
+                first = p["best"] > 0
+                p["best"] = stage
+                p["best_at"] = time.time() - game_start
+                race_dirty = True
+                if first:
+                    p["points"] += RACE_NEW_STAGE
+                    p["earned"] += RACE_NEW_STAGE
+                    touch_player(p)
+                    send({"type": "award", "amount": RACE_NEW_STAGE, "reason": f"You reached Stage {stage}"},
+                         pid=p["pid"])
+                    push_player(p)
+                    push_scores()
+                    if stage % 3 == 0:
+                        add_feed(f"{p['name']} reached Stage {stage}", p["colony"])
+            return self.json_out({"ok": True, "best": p["best"]})
+
+    def run_death(self, body):
+        """A phone's runner died. Its island's colony earns a little; a law that killed it pays its author."""
+        global race_dirty
+        with lock:
+            p = players.get(body.get("pid"))
+            if not p:
+                return self.json_out({"error": "unknown player"}, 404)
+            p["deaths"] += 1
+            p["last_seen"] = time.time()
+            race_dirty = True
+            colony = body.get("colony")
+            if colony in (0, 1, 2):
+                for m in players.values():
+                    if m["colony"] == colony and m is not p:
+                        m["points"] += RACE_ZONE_DEATH
+                        m["earned"] += RACE_ZONE_DEATH
+                        touch_player(m)
+                        push_player(m)
+            rule_id = body.get("ruleId")
+            if rule_id is not None:
+                rule = next((r for r in rulebook if r.get("id") == rule_id), None)
+                author_pid = (rule or {}).get("author", {}) or {}
+                author_pid = author_pid.get("pid") if isinstance(author_pid, dict) else None
+                author = players.get(author_pid)
+                if author and author is not p:
+                    author["points"] += RACE_LAW_KILL
+                    author["earned"] += RACE_LAW_KILL
+                    touch_player(author)
+                    send({"type": "award", "amount": RACE_LAW_KILL,
+                          "reason": f"Your Rule {rule_id} struck down {p['name']}"}, pid=author["pid"])
+                    push_player(author)
+                    add_feed(f"{author['name']}'s Rule {rule_id} struck down {p['name']}", author["colony"])
             push_scores()
             return self.json_out({"ok": True})
 
@@ -366,6 +521,7 @@ class Handler(SimpleHTTPRequestHandler):
 def main():
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     server.daemon_threads = True
+    threading.Thread(target=race_loop, daemon=True).start()
     ip = lan_ip()
     print()
     print("  LAWS crowd server")

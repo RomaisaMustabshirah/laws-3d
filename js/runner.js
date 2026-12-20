@@ -13,8 +13,7 @@ export const PHYS = {
   accelAir: 6,
   bounce: 1.25,
   wind: 9,          // how hard 1 unit of wind pushes (units/s²)
-  killBelow: -30,
-  killAbove: 60,
+  killBelow: -24,   // falling this far below the sea means you're gone
 };
 
 const EPS = 0.001;
@@ -115,7 +114,8 @@ export class Runner {
     }
     this.touching = touchingNow;
 
-    if (this.pos[1] < PHYS.killBelow || this.pos[1] > PHYS.killAbove) died = died || 'fell';
+    const floor = (this.level.lowest ?? -6) + PHYS.killBelow;     // a little below the sea
+    if (this.pos[1] < floor || this.pos[1] > floor + 100) died = died || 'fell';
 
     // ---- standing still (for "standstill:N" rules) ----
     const hSpeed = Math.hypot(this.vel[0], this.vel[2]);
