@@ -11,6 +11,7 @@ import * as THREE from '../vendor/three.module.js';
 import { behaviourOf } from './level.js';
 
 const MAX_ALIVE = 8;
+const MAX_SPITTERS = 3;      // more than this and the orbs would fill the sky
 const WRAITH_SPEED = 2.0;
 const SENTINEL_SPEED = 1.6;
 const SPIT_EVERY = 2.6;
@@ -193,8 +194,10 @@ export class Enemies {
   }
 
   // ---- islands
+  // islands a spirit may stand on: never a sanctuary (start or exit)
   islands(level) {
-    return level.boxes.filter((b) => b.colony !== undefined && (b.max[0] - b.min[0]) >= 2 && (b.max[2] - b.min[2]) >= 2);
+    return level.boxes.filter((b) => b.colony !== undefined && !b.sanctuary &&
+      (b.max[0] - b.min[0]) >= 2 && (b.max[2] - b.min[2]) >= 2);
   }
 
   // The nearest island ahead of the runner that isn't already guarded.
@@ -202,7 +205,8 @@ export class Enemies {
     const islands = this.islands(level);
     if (!islands.length) return null;
     const taken = new Set(this.list.filter((e) => e.island).map((e) => e.island));
-    const here = runner.groundBox ? islands.indexOf(runner.groundBox) : -1;
+    const ground = runner.groundBox && runner.groundBox.seal ? runner.groundBox.island : runner.groundBox;
+    const here = ground ? islands.indexOf(ground) : -1;
     const order = [...islands.slice(here + 1), ...islands.slice(0, Math.max(0, here)).reverse()];
     return order.find((b) => !taken.has(b)) || order[0] || null;
   }
@@ -210,6 +214,9 @@ export class Enemies {
   // ---- summoning
   // rule: the law that summoned it (null for tests) · lifetime: seconds, or null for until the runner dies
   spawn(type, rule, level, runner, lifetime = null, haunting = false) {
+    if (type === 'spitter' && this.list.filter((e) => e.type === 'spitter' && e.dying <= 0).length >= MAX_SPITTERS) {
+      return null;
+    }
     // keep the horde to a sane size: the oldest summoned (non-haunting) spirit gives way
     if (this.list.length >= MAX_ALIVE) {
       const oldest = this.list.find((e) => !e.haunting);

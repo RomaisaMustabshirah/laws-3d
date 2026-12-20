@@ -65,6 +65,7 @@ export function defaultMods() {
     gravity: 1, speed: 1, jump: 1, size: 1, wind: 0,
     reverse: false, dark: false, fog: false, invert: false,
     colorBehaviour: {},
+    touchCursed: [],          // colors a "touching it kills / sends you home" law has cursed
   };
 }
 
@@ -143,6 +144,10 @@ export function validateRule(raw) {
 
   // The Arbiter's core law: a rule may not simply end the game.
   // The Arbiter's core law: a rule may not simply end the game. Death has to be avoidable.
+  // gravity flipped for good leaves every island out of reach above you
+  if (trig && trig.type === 'always' && clean.gravity < 0) {
+    errors.push('Rejected: gravity flipped forever would leave every island out of reach. Give it a time limit or a trigger.');
+  }
   if (trig && UNAVOIDABLE.includes(trig.type) && (clean.kill || clean.restart)) {
     const what = clean.kill ? 'kills' : 'sends home';
     const when = { always: 'always', every: 'on a timer', land: 'on every landing', jump: 'on every jump' }[trig.type];
@@ -188,6 +193,10 @@ function clampMods(m) {
   if (PHYS.speed * m.speed * air < MIN_JUMP_REACH) {
     m.speed = Math.min(LIMITS.speed[1], MIN_JUMP_REACH / (PHYS.speed * air));
   }
+  // wind slows a jump into it: keep it weak enough that you can still jump against it
+  const needed = MIN_JUMP_REACH / air;                              // speed a jump needs
+  const maxWind = Math.max(0, ((PHYS.speed * m.speed - needed) * PHYS.accelAir) / PHYS.wind);
+  if (Math.abs(m.wind) > maxWind) m.wind = Math.sign(m.wind) * maxWind;
   return m;
 }
 
@@ -330,6 +339,9 @@ export class RuleEngine {
       else if (r.stack > 0) applyEffect(m, r.do, r.stack);
     }
     for (const t of this.timed) applyEffect(m, t.rule.do, 1);
+    m.touchCursed = [...new Set(this.rules
+      .filter((r) => r.trig.type === 'touch' && (r.do.kill || r.do.restart))
+      .map((r) => r.trig.arg))];
     return clampMods(m);
   }
 }

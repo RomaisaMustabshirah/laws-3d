@@ -8,7 +8,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { buildLevel, updateDrift, COLONIES } from './level.js';
 import { Runner, PHYS } from './runner.js';
-import { RuleEngine, spiritTitle } from './rules.js';
+import { RuleEngine, spiritTitle, validateRule } from './rules.js';
 import { World } from './world.js';
 import { UI } from './ui.js';
 import { Crowd } from './crowd.js';
@@ -93,7 +93,15 @@ function addRule(raw, author = null, id = null) {
   return result;
 }
 
-// Repeal one law. The big screen checks the lock; phones just follow the big screen.
+// A law that was just repealed can't be proposed again for a while — no repeal, re-propose ping-pong.
+const REPROPOSE_BAN_SECONDS = 120;
+const recentlyRepealed = new Map();      // law key → when it was repealed
+function lawKey(r) {
+  return JSON.stringify([r.when, r.do, r.for]);
+}
+
+// Repeal one law. The big screen checks the lock (players have already paid the server);
+// phones just follow the big screen.
 // by: { pid, name } when a player repeals their own law from their phone
 function removeRule(id, by = null) {
   const rule = engine.rules.find((r) => r.id === id);
@@ -101,9 +109,8 @@ function removeRule(id, by = null) {
   if (HOST) {
     const left = engine.lockLeft(rule);
     if (left > 0) return { ok: false, error: `Rule ${id} can be repealed in ${left} seconds.` };
-    if (by && (!rule.author || rule.author.pid !== by.pid)) {
-      return { ok: false, error: 'You can only repeal your own laws.' };
-    }
+    // remember it, so the same law can't be proposed straight back
+    recentlyRepealed.set(lawKey(rule), Date.now());
   }
   engine.remove(id);
   enemies.dismiss(rule);              // spirits this law summoned vanish with it
@@ -129,7 +136,16 @@ const ui = HOST ? new UI({
 if (ui) ui.renderRules(engine.rules);
 
 const crowd = HOST ? new Crowd({
-  onProposal: (rule, author) => addRule(rule, author),
+  onProposal(rule, author) {
+    // the same law, repealed under two minutes ago, can't come straight back
+    const check = validateRule(rule);
+    if (check.ok) {
+      const at = recentlyRepealed.get(lawKey(check.rule));
+      const left = at ? Math.ceil(REPROPOSE_BAN_SECONDS - (Date.now() - at) / 1000) : 0;
+      if (left > 0) return { ok: false, errors: [`That law was repealed recently. It can be proposed again in ${left} seconds.`] };
+    }
+    return addRule(rule, author);
+  },
   onRepeal: (id, by) => removeRule(id, by),
   onNewGame: () => clearAllRules(),        // a new game really does forget every law
 }) : null;
@@ -173,7 +189,8 @@ const touch = HOST ? null : new TouchControls(document.getElementById('touch'));
 // ---------------------------------------------------------------- points
 // Which colony's island was the runner last standing on?
 function currentZone() {
-  const box = state.runner && state.runner.groundBox;
+  let box = state.runner && state.runner.groundBox;
+  if (box && box.seal) box = box.island;          // a seal stone belongs to its island's colony
   return box && box.colony !== undefined ? COLONIES[box.colony] : null;
 }
 

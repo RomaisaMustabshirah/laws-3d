@@ -80,7 +80,7 @@ function listen() {
     if (msg.type === 'verdict') onVerdict(msg);
     if (msg.type === 'repeal_result') {
       const s = $('propose-status');
-      s.textContent = msg.ok ? `Rule ${msg.ruleId} has been repealed.` : msg.error;
+      s.textContent = msg.ok ? `Rule ${msg.ruleId} has been repealed (−${msg.price} points).` : msg.error;
       s.className = msg.ok ? 'status good' : 'status bad';
     }
     if (msg.type === 'race') renderRace(msg.board);
@@ -131,29 +131,35 @@ function renderRules(rules) {
     by.className = 'by';
     by.textContent = r.author ? `— ${r.author.name} (${colonyOf(r.author.colony).name})` : '— the Arbiter';
     if (r.mine) by.textContent += ' · yours';
+    if (r.kills) by.textContent += ` · ☠ ${r.kills}`;
     if (r.overruledBy) by.textContent += ` · overruled by Rule ${r.overruledBy}`;
     li.appendChild(by);
-    // your own laws can be repealed — once they've stood for a while
-    if (r.mine) {
-      const x = document.createElement('button');
-      x.type = 'button';
-      x.className = 'rule-x';
-      x.dataset.unlock = String(now + (r.lockLeft || 0) * 1000);
-      x.addEventListener('click', () => repeal(r.id));
-      li.appendChild(x);
-    }
+    // any law can be repealed — for a price, once it has stood for 90 seconds
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'rule-x';
+    x.dataset.unlock = String(now + (r.lockLeft || 0) * 1000);
+    x.dataset.cost = String(r.repealCost || 0);
+    x.title = r.mine ? 'Repeal your own law' : 'Pay to repeal this law (dearer for every runner it has killed)';
+    x.addEventListener('click', () => {
+      if (confirm(`Repeal Rule ${r.id} for ${r.repealCost} points?`)) repeal(r.id);
+    });
+    li.appendChild(x);
     ol.appendChild(li);
   }
   tickRepeal();
 }
 
-// count down the lock on your own laws' ✕
+// each ✕ shows the lock countdown, then its price (greyed out if you can't afford it)
 function tickRepeal() {
   const now = Date.now();
   for (const x of document.querySelectorAll('#rules .rule-x')) {
     const left = Math.max(0, Math.ceil((Number(x.dataset.unlock) - now) / 1000));
-    x.disabled = left > 0;
-    x.textContent = left > 0 ? `🔒 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '✕ repeal';
+    const cost = Number(x.dataset.cost);
+    const afford = me && me.points >= cost && !me.repealing;
+    x.disabled = left > 0 || !afford;
+    x.textContent = left > 0 ? `🔒 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `✕ ${cost} pts`;
+    x.classList.toggle('poor', left === 0 && !afford);
   }
 }
 setInterval(tickRepeal, 1000);
@@ -162,7 +168,7 @@ async function repeal(id) {
   const s = $('propose-status');
   try {
     await post('/api/repeal', { pid: me.pid, ruleId: id });
-    s.textContent = `Asking the Arbiter to repeal Rule ${id}…`;
+    s.textContent = `Asking the Arbiter to repeal Rule ${id}… (points are only taken if it goes through)`;
     s.className = 'status';
   } catch (e) {
     s.textContent = e.message;

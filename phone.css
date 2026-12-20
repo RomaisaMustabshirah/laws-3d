@@ -197,3 +197,5 @@ summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   font-weight: bold;
 }
 .rule-x:disabled { background: transparent; color: var(--muted); font-weight: normal; opacity: 1; }
+
+.rule-x.poor { color: var(--muted); text-decoration: line-through; }

@@ -148,8 +148,8 @@ function generateStage(n) {
     afterWalkway = null;
     if (long) {
       // long walkways run along x or z
-      if (Math.abs(dirX) > Math.abs(dirZ)) { dirX = Math.sign(dirX); dirZ = 0; w = 9.5; dd = 2.6; }
-      else { dirX = 0; dirZ = Math.sign(dirZ); w = 2.6; dd = 9.5; }
+      if (Math.abs(dirX) > Math.abs(dirZ)) { dirX = Math.sign(dirX); dirZ = 0; w = 11; dd = 2.6; }
+      else { dirX = 0; dirZ = Math.sign(dirZ); w = 2.6; dd = 11; }
       afterWalkway = Math.atan2(dirX, dirZ);
     } else {
       const s = Math.max(2.0, 3.2 - d * 1.2 + (r() - 0.5) * 0.5);
@@ -180,8 +180,8 @@ function generateStage(n) {
     islands.push({ x: cx, y: cy, z: cz, w, d: dd });
 
     if (long) {
-      // spikes across the middle — past where a running jump lands, so you have to jump them
-      const sx = cx, sz = cz;
+      // spikes just past the middle: room to land before them, and room to land again after jumping them
+      const sx = cx + dirX * 0.75, sz = cz + dirZ * 0.75;
       boxes.push(SPIKES(sx, cy, sz, dirX ? 0.9 : w, dirZ ? 0.9 : dd));
       // aim for the far end of the walkway
       waypoints.push([cx + dirX * (w / 2 - 0.6), cy, cz + dirZ * (dd / 2 - 0.6)]);
@@ -216,6 +216,7 @@ export function buildLevel(index) {
   });
   assignColonies(def);
   markSanctuaries(def);
+  addSeals(def);
   // the middle of the course, for placing the sky, the eye and the abyss
   const isl = def.boxes.filter((b) => b.colony !== undefined);
   const xs = isl.map((b) => (b.min[0] + b.max[0]) / 2), zs = isl.map((b) => (b.min[2] + b.max[2]) / 2);
@@ -237,17 +238,75 @@ function markSanctuaries(level) {
   }
 }
 
+// ---------------------------------------------------------------- seal stones
+// Laws can make a color deadly (lava, "touching it kills") or make it vanish (ghost). If a course has to
+// pass through an island of that color, the stage would become impossible. So every island carries
+// golden seal stones that no law can touch: when an island is cursed, you cross it by jumping from seal
+// to seal. Deadly, but always possible. Seals are spaced so every hop is within jumping range.
+export const SEAL = { size: 1.3, height: 0.06, step: 2.3 };
+
+function addSeals(level) {
+  const islands = level.boxes.filter((b) => b.colony !== undefined && !b.sanctuary);
+  const spikes = level.boxes.filter((b) => b.fixed === 'spike');
+  const seals = [];
+  for (const isl of islands) {
+    const w = isl.max[0] - isl.min[0];
+    const d = isl.max[2] - isl.min[2];
+    const top = isl.max[1];
+    const cx = (isl.min[0] + isl.max[0]) / 2;
+    const cz = (isl.min[2] + isl.max[2]) / 2;
+    const long = Math.max(w, d) > 6;
+    const axis = w >= d ? 0 : 2;
+    const across = Math.min(SEAL.size, Math.min(w, d) - 0.3);
+
+    // where the seals go along the island's long side (one in the middle of an ordinary island)
+    let spots = [0];
+    if (long) {
+      const len = Math.max(w, d);
+      const n = Math.ceil((len - 1.4) / SEAL.step) + 1;
+      const first = -(len / 2) + 0.7;
+      const gap = (len - 1.4) / (n - 1);
+      spots = Array.from({ length: n }, (_, i) => first + i * gap);
+    }
+    isl.seals = [];
+    for (const off of spots) {
+      const x = axis === 0 ? cx + off : cx;
+      const z = axis === 2 ? cz + off : cz;
+      const sx = axis === 0 ? SEAL.size : across;
+      const sz = axis === 2 ? SEAL.size : across;
+      const seal = {
+        min: [x - sx / 2, top, z - sz / 2],
+        max: [x + sx / 2, top + SEAL.height, z + sz / 2],
+        seal: true,
+        sanctuary: true,
+        island: isl,
+      };
+      // never under a spike strip — those you have to jump
+      const blocked = spikes.some((sp) => sp.min[1] >= top - 0.01 && sp.min[1] <= top + 0.01 &&
+        seal.min[0] < sp.max[0] && seal.max[0] > sp.min[0] && seal.min[2] < sp.max[2] && seal.max[2] > sp.min[2]);
+      if (blocked) continue;
+      isl.seals.push(seal);
+      seals.push(seal);
+    }
+  }
+  const base = level.boxes.length;
+  seals.forEach((s, i) => { s.id = base + i; s.offset = 0; });
+  level.boxes.push(...seals);
+}
+
 // Split the course's islands into three territories, in the order you climb them.
 // Big slabs (the sky, the pillar) belong to no one.
 function assignColonies(level) {
   const islands = level.boxes.filter((b) => {
     if (!b.color) return false;
     const w = b.max[0] - b.min[0];
+    const d = b.max[2] - b.min[2];
     const h = b.max[1] - b.min[1];
-    return w < 10 && h < 2;
+    return Math.max(w, d) < 13 && h < 2;     // not the sky slab or the stone pillar
   });
   islands.forEach((b, i) => {
     b.colony = Math.min(COLONIES.length - 1, Math.floor((i * COLONIES.length) / islands.length));
+    b.pathIndex = i;           // its place along the climb
   });
 }
 
@@ -269,7 +328,7 @@ const DRIFT_SPEED = 1.3;   // radians per second
 
 export function updateDrift(level, mods, time, dt, runner) {
   for (const box of level.boxes) {
-    if (box.fixed) continue;
+    if (box.fixed || box.seal) continue;
     const drifting = behaviourOf(box, mods) === 'drift';
     const target = drifting ? Math.sin(time * DRIFT_SPEED + box.id * 1.7) * DRIFT_RANGE : 0;
     const next = box.offset + (target - box.offset) * Math.min(1, dt * 4);
@@ -278,6 +337,11 @@ export function updateDrift(level, mods, time, dt, runner) {
     box.offset = next;
     box.min[0] += delta;
     box.max[0] += delta;
+    for (const s of box.seals || []) {        // its seal stones ride along
+      s.min[0] += delta;
+      s.max[0] += delta;
+      if (runner && runner.onGround && runner.groundBox === s) runner.pos[0] += delta;
+    }
     if (runner && runner.onGround && runner.groundBox === box) runner.pos[0] += delta;
   }
 }

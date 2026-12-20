@@ -17,6 +17,7 @@ export const PHYS = {
 };
 
 const EPS = 0.001;
+const COYOTE = 0.12;    // seconds
 const AXES = [0, 2, 1];   // x, then z, then y
 
 export class Runner {
@@ -82,7 +83,10 @@ export class Runner {
     const maxFall = PHYS.maxFall * Math.max(1, Math.abs(mods.gravity));
     this.vel[1] = Math.max(-maxFall, Math.min(maxFall, this.vel[1]));
 
-    if (input.jumpPressed && this.onGround) {
+    // coyote time: a jump still works for a moment after stepping off an edge (or off a seal stone)
+    this.coyote = this.onGround ? COYOTE : Math.max(0, (this.coyote || 0) - dt);
+    if (input.jumpPressed && (this.onGround || this.coyote > 0)) {
+      this.coyote = 0;
       this.vel[1] = -down * PHYS.jump * mods.jump;
       this.onGround = false;
       events.push({ type: 'jump' });
@@ -111,7 +115,9 @@ export class Runner {
       if (box.color && b !== 'ghost' && !box.sanctuary) touchingNow.add(box.color);
     }
     for (const color of touchingNow) {
-      if (!this.touching.has(color)) events.push({ type: 'touch', color });
+      if (!this.touching.has(color)) {
+        events.push({ type: 'touch', color });
+      }
     }
     this.touching = touchingNow;
 
@@ -136,6 +142,11 @@ export class Runner {
       const b = behaviourOf(box, mods);
       if (!isSolid(b)) continue;
       if (!this.overlaps(box, half)) continue;
+      // a low lip (a seal stone) is stepped onto, not walked into
+      if (axis !== 1 && down < 0 && box.max[1] - (this.pos[1] - half[1]) <= 0.12) {
+        this.pos[1] = box.max[1] + half[1] + EPS;
+        continue;
+      }
       if (v > 0 && (hit === null || box.min[axis] < hit.box.min[axis])) hit = { box, b };
       if (v < 0 && (hit === null || box.max[axis] > hit.box.max[axis])) hit = { box, b };
     }

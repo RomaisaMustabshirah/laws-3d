@@ -32,6 +32,10 @@ STAGNANT_ROUNDS = 3     # rounds with no score change before your powers are sea
 RACE_NEW_STAGE = 5      # a runner reaching a stage for the first time earns this
 RACE_ZONE_DEATH = 2     # a runner dies on your colony's island: every member earns this
 RACE_LAW_KILL = 10      # your law kills another player's runner: you earn this
+REPEAL_OWN = 10         # repealing your own law
+REPEAL_OTHER = 30       # repealing someone else's — destroying costs more than creating
+REPEAL_PER_KILL = 5     # every runner a law has killed makes it this much dearer to repeal…
+REPEAL_MAX = 60         # …up to this
 COLONIES = [
     {"id": 0, "name": "Amber", "color": "#ffb020"},
     {"id": 1, "name": "Violet", "color": "#a970ff"},
@@ -43,6 +47,7 @@ players = {}            # pid -> player dict
 proposals = {}          # proposal id -> {pid, rule, at}
 rulebook = []           # latest rulebook sent by the game (full rules, authors' pids included — never broadcast)
 rulebook_at = time.time()   # when the rulebook last arrived (to count down repeal locks)
+rule_kills = {}             # rule id → how many runners it has killed (raises its repeal price)
 game_start = time.time()
 race_dirty = False      # the race board changed and should be re-sent
 feed = []               # recent happenings, newest last
@@ -73,6 +78,7 @@ def own(p):
         "earned": p["earned"],
         "frozen": p["frozen"],
         "pending": p["pending"],
+        "repealing": p.get("repealing"),
         "stage": p["stage"],
         "best": p["best"],
         "rank": rank_of(p),
@@ -95,9 +101,17 @@ def public(p):
     }
 
 
+def repeal_price(rule, pid):
+    """What it costs this player to repeal this law."""
+    author = rule.get("author") if isinstance(rule.get("author"), dict) else {}
+    if pid and author.get("pid") == pid:
+        return REPEAL_OWN
+    return min(REPEAL_MAX, REPEAL_OTHER + REPEAL_PER_KILL * rule_kills.get(rule.get("id"), 0))
+
+
 def public_rulebook(for_pid=None):
     """The rulebook as a phone sees it: full rules, authors without their pids,
-    "mine" on that phone's own laws, and how long until each can be repealed."""
+    "mine" on that phone's own laws, what repealing each would cost them, and how long until it can be."""
     out = []
     waited = time.time() - rulebook_at
     for r in rulebook:
@@ -107,6 +121,8 @@ def public_rulebook(for_pid=None):
         if author:
             r["author"] = {"name": author.get("name"), "colony": author.get("colony")}
         r["lockLeft"] = max(0, int((r.get("lockLeft") or 0) - waited))
+        r["kills"] = rule_kills.get(r.get("id"), 0)
+        r["repealCost"] = repeal_price(dict(r, author=author or {}), for_pid)
         out.append(r)
     return out
 
@@ -436,7 +452,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     # ---------- repealing a law
     def repeal(self, body):
-        """A player asks to repeal one of their own laws. The game decides (it checks the lock)."""
+        """A player pays to repeal a law — anyone's. The game decides (it checks the 90-second lock);
+        the points are only taken if the repeal goes through."""
         with lock:
             p = players.get(body.get("pid"))
             if not p:
@@ -444,22 +461,33 @@ class Handler(SimpleHTTPRequestHandler):
             rule = next((r for r in rulebook if r.get("id") == body.get("ruleId")), None)
             if not rule:
                 return self.json_out({"error": "That law no longer exists."}, 404)
-            author = rule.get("author") if isinstance(rule.get("author"), dict) else {}
-            if author.get("pid") != p["pid"]:
-                return self.json_out({"error": "You can only repeal your own laws."}, 403)
+            if p.get("repealing"):
+                return self.json_out({"error": "The Arbiter is still deciding your last repeal."}, 409)
+            price = repeal_price(rule, p["pid"])
+            if p["points"] < price:
+                return self.json_out({"error": f"Repealing Rule {rule['id']} costs {price} points. You have {p['points']}."}, 402)
             if not host_connected():
                 return self.json_out({"error": "The game screen isn't listening right now."}, 503)
+            p["repealing"] = {"ruleId": rule["id"], "price": price}
             send({"type": "repeal", "ruleId": rule["id"], "by": {"pid": p["pid"], "name": p["name"]}}, role="host")
-            return self.json_out({"ok": True})
+            return self.json_out({"ok": True, "price": price})
 
     def repeal_result(self, body):
         with lock:
             p = players.get(body.get("pid"))
             if p:
-                send({"type": "repeal_result", "ruleId": body.get("ruleId"), "ok": bool(body.get("ok")),
+                pending = p.pop("repealing", None) or {}
+                ok = bool(body.get("ok"))
+                price = pending.get("price", 0)
+                if ok:
+                    p["points"] -= price
+                    touch_player(p)
+                    rule_kills.pop(body.get("ruleId"), None)
+                    add_feed(f"{p['name']} paid {price} to repeal Rule {body.get('ruleId')}", p["colony"])
+                send({"type": "repeal_result", "ruleId": body.get("ruleId"), "ok": ok, "price": price,
                       "error": str(body.get("error", ""))[:160]}, pid=p["pid"])
-                if body.get("ok"):
-                    add_feed(f"{p['name']} repealed Rule {body.get('ruleId')}", p["colony"])
+                push_player(p)
+                push_scores()
             return self.json_out({"ok": True})
 
     def next_round(self, body):
@@ -485,6 +513,7 @@ class Handler(SimpleHTTPRequestHandler):
             proposals.clear()
             game_start = time.time()
             rulebook.clear()
+            rule_kills.clear()
             for p in players.values():
                 p.update(points=START_POINTS, earned=0, frozen=False, pending=False, last_change=0,
                          stage=0, best=0, best_at=0.0, deaths=0)
@@ -555,6 +584,9 @@ class Handler(SimpleHTTPRequestHandler):
                 rule = next((r for r in rulebook if r.get("id") == rule_id), None)
                 author_pid = (rule or {}).get("author", {}) or {}
                 author_pid = author_pid.get("pid") if isinstance(author_pid, dict) else None
+                if rule:
+                    rule_kills[rule_id] = rule_kills.get(rule_id, 0) + 1
+                    send_rulebook()                  # its repeal price just went up
                 author = players.get(author_pid)
                 if author and author is not p:
                     author["points"] += RACE_LAW_KILL

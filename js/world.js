@@ -202,6 +202,7 @@ export class World {
     this.blocks = [];
     this.exits = [];
     this.abyssMats = [];
+    this.seals = [];
 
     const islands = level.boxes.filter((b) => b.colony !== undefined);
 
@@ -228,6 +229,13 @@ export class World {
       }
       if (box.fixed === 'spike') {
         this.levelGroup.add(this.makeSpikes(box, size));
+        continue;
+      }
+      if (box.seal) {
+        const seal = this.makeSeal(size);
+        seal.position.set(...center);
+        this.levelGroup.add(seal);
+        this.seals.push({ box, mesh: seal });
         continue;
       }
       if (box.fixed === 'exit') {
@@ -270,6 +278,31 @@ export class World {
       }
       this.blocks.push({ box, mesh, last: null });
     }
+  }
+
+  // A golden seal stone: a safe step no law can touch. Shown when its island is cursed.
+  makeSeal(size) {
+    const g = new THREE.Group();
+    const stone = new THREE.Mesh(
+      new THREE.BoxGeometry(size[0], size[1] + 0.02, size[2]),
+      new THREE.MeshStandardMaterial({ color: 0x3a2a10, emissive: 0xffb02a, emissiveIntensity: 0.55, roughness: 0.4, metalness: 0.6 })
+    );
+    stone.receiveShadow = true;
+    g.add(stone);
+    const ring = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(size[0], size[1] + 0.02, size[2])),
+      new THREE.LineBasicMaterial({ color: 0xffe0a0 })
+    );
+    g.add(ring);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: this.glowTex, color: 0xffb02a, transparent: true, opacity: 0.35,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    }));
+    glow.scale.set(size[0] * 1.8, size[0] * 1.8, 1);
+    glow.position.y = 0.25;
+    g.add(glow);
+    g.visible = false;
+    return g;
   }
 
   makeSpikes(box, size) {
@@ -446,13 +479,40 @@ export class World {
     if (mesh.userData.flames) mesh.userData.flames.material.uniforms.time.value = this.time;
   }
 
+  // Islands a "touching it kills" law has cursed look solid — so they smoulder red as a warning.
+  touchCurseCue(entry, b, mods) {
+    const { box, mesh } = entry;
+    const cursed = box.color && !box.sanctuary && b === 'solid' && mods.touchCursed.includes(box.color);
+    if (cursed) {
+      entry.cued = true;
+      mesh.material.emissive.set(0xff2a2a);
+      mesh.material.emissiveIntensity = 0.35 + 0.15 * Math.sin(this.time * 4 + box.id);
+    } else if (entry.cued) {
+      entry.cued = false;
+      entry.last = null;                  // restyle it as plain stone next frame
+    }
+  }
+
   // ---------------------------------------------------------------- frame
   update(dt, runner, mods) {
     this.time += dt;
 
     for (const entry of this.blocks) {
-      this.styleBlock(entry, behaviourOf(entry.box, mods));
+      const b = behaviourOf(entry.box, mods);
+      this.styleBlock(entry, b);
+      this.touchCurseCue(entry, b, mods);
       entry.mesh.position.x = (entry.box.min[0] + entry.box.max[0]) / 2;   // follow drifting blocks
+    }
+    // seal stones appear (and glow) when their island is cursed
+    for (const s of this.seals) {
+      const isl = s.box.island;
+      const rule = mods.colorBehaviour[isl.color];
+      const cursed = rule === 'lava' || rule === 'ghost' || mods.touchCursed.includes(isl.color);
+      s.mesh.visible = cursed;
+      if (cursed) {
+        s.mesh.position.x = (s.box.min[0] + s.box.max[0]) / 2;
+        s.mesh.children[2].material.opacity = 0.3 + 0.12 * Math.sin(this.time * 3 + s.box.id);
+      }
     }
     for (const gate of this.exits) gate.userData.vortex.material.uniforms.time.value = this.time;
     for (const m of this.abyssMats) m.uniforms.time.value = this.time;

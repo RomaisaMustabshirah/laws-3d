@@ -92,17 +92,33 @@ Spirits are ranked by grade — Grade 1 is the most dangerous.
 If a spirit kills the runner, the author of the law that summoned it earns **+15**. Spirits standing on an
 island vanish if a law turns that island to lava or ghost.
 
-**Repealing a law:** every law has a ✕. A law can only be repealed **90 seconds after it was added**
-(the ✕ shows a countdown), so no one can add a law and pull it straight back. The big screen can repeal
-any law; a player can repeal only their own, from their phone. Repealing doesn't refund the points.
-Spirits a repealed law summoned vanish with it.
+**Repealing a law:** anyone can repeal any law — for a price — once it has stood for **90 seconds**
+(the ✕ shows a countdown, then the price). Points are only taken if the repeal goes through.
 
-**The Arbiter keeps the game winnable:**
+| Repealing | Cost |
+|---|---|
+| Your own law | **10** |
+| Someone else's law | **30**, **+5 for every runner it has killed** (up to 60) |
+| From the big screen | free (the host is the moderator) |
+
+A repealed law can't be proposed again for **2 minutes**. Spirits it summoned vanish with it.
+
+**Laws may be deadly, but never unplayable.** The Arbiter keeps every stage winnable:
+- **Seal stones.** Every island carries golden seal stones (one in the middle; several along a walkway,
+  never under its spikes). No law can touch them. When a law curses a color — lava, ghost, or "touching it
+  kills" — its islands turn deadly or vanish, but their seals stay: you cross by jumping seal to seal.
+  An autopilot finishes all of stages 1–40 with *every* color lava, *every* color a ghost, and with touching
+  any color deadly, using only the seals.
 - The **start and exit islands are sanctuaries** (outlined in gold): no law can change them, and touching
   them doesn't count as touching a color — otherwise "gray is lava" would kill everyone at spawn forever.
 - Laws that **kill or send the runner home** can't fire on something unavoidable: `always`, `every:N`,
   `land` or `jump` are rejected. `touch:<color>` and `standstill:N` are allowed — you can dodge those.
-- However laws stack, jumps stay **at least 1.75 high** and long enough to clear the widest gap.
+- However laws stack, jumps stay **at least 1.75 high** and long enough to clear the widest gap — and
+  wind is capped so you can always still jump *into* it.
+- Gravity can't be flipped **forever** (every island would be out of reach above you); flips need a time
+  limit or a trigger.
+- At most 3 spitters at once, and spirits never stand on a sanctuary.
+- Jumps forgive a fraction of a second: you can still jump just after stepping off an edge.
 - `reverse` swaps **left and right** when turning.
 
 **Contradictions:** when two permanent rules give the same color different behaviours, the newer law
