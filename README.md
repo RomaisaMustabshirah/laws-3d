@@ -178,7 +178,7 @@ Every phone runs its own copy of the course, under the same shared laws.
 
 | Racing | Points |
 |---|---|
-| Reach a stage for the first time | **+5** |
+| Clear a stage (reach the next one for the first time) | **10 + the new stage number**, up to 50: Stage 2 pays 12, Stage 10 pays 20 |
 | Another runner dies on your colony's island | **+2** for every member |
 | Your law kills another player's runner | **+10** for you |
 

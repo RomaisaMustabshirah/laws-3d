@@ -35,7 +35,8 @@ SAVED_FIELDS = ("pid", "code", "name", "colony", "points", "earned", "stage", "b
 PROPOSE_COST = 20       # points a law costs
 START_POINTS = 20       # everyone can afford one law straight away
 STAGNANT_ROUNDS = 3     # rounds with no score change before your powers are sealed
-RACE_NEW_STAGE = 5      # a runner reaching a stage for the first time earns this
+RACE_STAGE_BASE = 10    # clearing a stage (reaching the next one for the first time) earns this + the stage number,
+RACE_STAGE_MAX = 50     # so deeper, harder stages pay more, up to this
 RACE_ZONE_DEATH = 2     # a runner dies on your colony's island: every member earns this
 RACE_LAW_KILL = 10      # your law kills another player's runner: you earn this
 REPEAL_OWN = 10         # repealing your own law
@@ -135,6 +136,11 @@ def save_loop():
 
 
 # ----------------------------------------------------------------- helpers
+def stage_reward(stage):
+    """Points for reaching `stage` for the first time (i.e. clearing the one before it)."""
+    return min(RACE_STAGE_BASE + stage, RACE_STAGE_MAX)
+
+
 def join_base():
     """Where phones should go: the public tunnel link when online, otherwise this PC on the Wi-Fi."""
     return public_url or f"http://{lan_ip()}:{PORT}"
@@ -683,10 +689,11 @@ class Handler(SimpleHTTPRequestHandler):
                 p["best_at"] = time.time() - game_start
                 race_dirty = True
                 if first:
-                    p["points"] += RACE_NEW_STAGE
-                    p["earned"] += RACE_NEW_STAGE
+                    reward = stage_reward(stage)
+                    p["points"] += reward
+                    p["earned"] += reward
                     touch_player(p)
-                    send({"type": "award", "amount": RACE_NEW_STAGE, "reason": f"You reached Stage {stage}"},
+                    send({"type": "award", "amount": reward, "reason": f"You cleared Stage {stage - 1}"},
                          pid=p["pid"])
                     push_player(p)
                     push_scores()
