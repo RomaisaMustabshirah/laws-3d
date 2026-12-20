@@ -153,6 +153,10 @@
           <optgroup label="A color">
             <option value="becomes">a color becomes…</option>
           </optgroup>
+          <optgroup label="A blessing (helps every runner)">
+            <option value="ward">the runner is warded: no law can kill it (at the start of every stage)</option>
+            <option value="banish">every cursed spirit is banished</option>
+          </optgroup>
         </select>
         <input id="b-value" type="number" step="0.1" value="0.5" class="small" />
         <select id="b-color" class="small hidden">
@@ -179,6 +183,10 @@
     <p id="propose-status" class="status"></p>
 
     <h2>The rulebook</h2>
+    <p class="hint">Not every law has to be deadly. A <b>blessing</b> helps every runner: a ward that stops laws killing
+      for a few seconds (2.5 seconds into every stage), a banishing that clears the spirits,
+      or a cursed color turned back into plain ground.
+      When your ward saves another runner, you earn 5 points.</p>
     <p class="hint">Any law can be repealed once it has stood for 90 seconds: 10 points for your own, 30 for anyone else's — plus 5 for every runner it has killed.</p>
     <ol id="rules"></ol>
 

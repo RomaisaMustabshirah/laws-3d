@@ -273,6 +273,24 @@ export class Enemies {
     }
   }
 
+  // A banishing law: every spirit on the course fades at once.
+  banishAll() {
+    let n = 0;
+    for (const e of this.list) if (e.dying <= 0) { e.dying = 0.4; n++; }
+    this.clearOrbs();
+    return n;
+  }
+
+  // A warded runner was struck: the spirit (or its orb) is burnt away instead.
+  burn(ev) {
+    if (ev.orb) {
+      this.group.remove(ev.orb.mesh);
+      this.orbs = this.orbs.filter((x) => x !== ev.orb);
+    } else if (ev.enemy && ev.enemy.dying <= 0) {
+      ev.enemy.dying = 0.4;
+    }
+  }
+
   clearOrbs() {
     for (const o of this.orbs) this.group.remove(o.mesh);
     this.orbs = [];
@@ -415,7 +433,7 @@ export class Enemies {
         continue;
       }
       if (o.mesh.position.distanceTo(rp) < 0.15 + rr) {
-        events.push({ type: 'kill', enemy: o.enemy, rule: o.rule });
+        events.push({ type: 'kill', enemy: o.enemy, rule: o.rule, orb: o });
       }
     }
     return events;

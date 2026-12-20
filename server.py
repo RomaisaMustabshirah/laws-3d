@@ -36,7 +36,9 @@ PROPOSE_COST = 20       # points a law costs
 START_POINTS = 20       # everyone can afford one law straight away
 STAGNANT_ROUNDS = 3     # rounds with no score change before your powers are sealed
 RACE_STAGE_BASE = 10    # clearing a stage (reaching the next one for the first time) earns this + the stage number,
-RACE_STAGE_MAX = 50     # so deeper, harder stages pay more, up to this
+RACE_STAGE_MAX = 50
+RACE_LAW_SAVE = 5       # your blessing (a ward) saves another runner from death
+SAVE_COOLDOWN = 10      # seconds before the same ward can pay for the same runner again     # so deeper, harder stages pay more, up to this
 RACE_ZONE_DEATH = 2     # a runner dies on your colony's island: every member earns this
 RACE_LAW_KILL = 10      # your law kills another player's runner: you earn this
 REPEAL_OWN = 10         # repealing your own law
@@ -55,6 +57,7 @@ proposals = {}          # proposal id -> {pid, rule, at}
 rulebook = []           # latest rulebook sent by the game (full rules, authors' pids included — never broadcast)
 rulebook_at = time.time()   # when the rulebook last arrived (to count down repeal locks)
 rule_kills = {}             # rule id → how many runners it has killed (raises its repeal price)
+rule_saves = {}             # rule id → how many times a blessing has saved a runner
 game_start = time.time()
 race_dirty = False      # the race board changed and should be re-sent
 feed = []               # recent happenings, newest last
@@ -241,6 +244,7 @@ def public_rulebook(for_pid=None):
             r["author"] = {"name": author.get("name"), "colony": author.get("colony")}
         r["lockLeft"] = max(0, int((r.get("lockLeft") or 0) - waited))
         r["kills"] = rule_kills.get(r.get("id"), 0)
+        r["saves"] = rule_saves.get(r.get("id"), 0)
         r["repealCost"] = repeal_price(dict(r, author=author or {}), for_pid)
         out.append(r)
     return out
@@ -484,6 +488,7 @@ class Handler(SimpleHTTPRequestHandler):
             "/api/repeal": self.repeal,
             "/api/host/repeal_result": self.repeal_result,
             "/api/run/death": self.run_death,
+            "/api/run/saved": self.run_saved,
         }
         fn = routes.get(path)
         if not fn:
@@ -640,6 +645,7 @@ class Handler(SimpleHTTPRequestHandler):
                     p["points"] -= price
                     touch_player(p)
                     rule_kills.pop(body.get("ruleId"), None)
+                    rule_saves.pop(body.get("ruleId"), None)
                     add_feed(f"{p['name']} paid {price} to repeal Rule {body.get('ruleId')}", p["colony"])
                 send({"type": "repeal_result", "ruleId": body.get("ruleId"), "ok": ok, "price": price,
                       "error": str(body.get("error", ""))[:160]}, pid=p["pid"])
@@ -671,6 +677,7 @@ class Handler(SimpleHTTPRequestHandler):
             game_start = time.time()
             rulebook.clear()
             rule_kills.clear()
+            rule_saves.clear()
             for p in players.values():
                 p.update(points=START_POINTS, earned=0, frozen=False, pending=False, last_change=0,
                          stage=0, best=0, best_at=0.0, deaths=0)
@@ -755,6 +762,36 @@ class Handler(SimpleHTTPRequestHandler):
                     push_player(author)
                     add_feed(f"{author['name']}'s Rule {rule_id} struck down {p['name']}", author["colony"])
             push_scores()
+            return self.json_out({"ok": True})
+
+    def run_saved(self, body):
+        """A ward (a blessing) turned a death away from a phone's runner: its author earns a little."""
+        with lock:
+            p = players.get(body.get("pid"))
+            if not p:
+                return self.json_out({"error": "unknown player"}, 404)
+            rule_id = body.get("ruleId")
+            rule = next((r for r in rulebook if r.get("id") == rule_id), None)
+            if not rule or not (rule.get("do") or {}).get("ward"):
+                return self.json_out({"ok": False})
+            now = time.time()
+            seen = p.setdefault("saved_by", {})
+            if now - seen.get(rule_id, 0) < SAVE_COOLDOWN:
+                return self.json_out({"ok": False})
+            seen[rule_id] = now
+            rule_saves[rule_id] = rule_saves.get(rule_id, 0) + 1
+            send_rulebook()
+            author = rule.get("author") if isinstance(rule.get("author"), dict) else {}
+            author = players.get(author.get("pid"))
+            if author and author is not p:
+                author["points"] += RACE_LAW_SAVE
+                author["earned"] += RACE_LAW_SAVE
+                touch_player(author)
+                send({"type": "award", "amount": RACE_LAW_SAVE,
+                      "reason": f"Your blessing, Rule {rule_id}, saved {p['name']}"}, pid=author["pid"])
+                push_player(author)
+                push_scores()
+                add_feed(f"{author['name']}'s blessing saved {p['name']}", author["colony"])
             return self.json_out({"ok": True})
 
 

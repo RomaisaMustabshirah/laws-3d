@@ -1,7 +1,7 @@
 // ui.js — the side panel: rulebook list and the manual Arbiter (paste/choose a rule, submit).
 
 import { PRESETS } from './presets.js';
-import { summarize, LAW_LOCK_SECONDS } from './rules.js';
+import { summarize, LAW_LOCK_SECONDS, isBlessing } from './rules.js';
 import { COLONIES } from './level.js';
 
 export class UI {
@@ -68,6 +68,7 @@ export class UI {
     for (const r of rules) {
       const li = document.createElement('li');
       li.dataset.id = String(r.id);
+      if (isBlessing(r)) li.classList.add('blessing');
 
       // ✕ repeals this one law — locked for a while after it's added, so it can't be pulled straight back
       const x = document.createElement('button');

@@ -57,7 +57,34 @@ const state = {
   mods: engine.mods(),
   runTime: 0,                // player mode: seconds spent running this game
   me: null,                  // player mode: this phone's player, from the server
+  paused: false,             // player mode: paused while you write laws (or press P / Esc)
 };
+
+// ---------------------------------------------------------------- blessings: the ward
+// A faint gold shell around the runner while a ward protects it.
+const wardShell = new THREE.Mesh(
+  new THREE.SphereGeometry(0.85, 20, 14),
+  new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.16, depthWrite: false,
+    blending: THREE.AdditiveBlending })
+);
+wardShell.visible = false;
+world.scene.add(wardShell);
+
+const wardCredit = new Map();     // rule id → time its author was last credited (no farming)
+let wardToastAt = -10;
+// A ward turned a death away. threat: what it stopped, for the message.
+function wardHeld(threat) {
+  if (state.clock - wardToastAt > 1.5) {
+    showToast(`The ward holds: ${threat}`);
+    wardToastAt = state.clock;
+  }
+  const rule = engine.activeWard();
+  if (!rule || !link) return;
+  const last = wardCredit.get(rule.id);
+  if (last !== undefined && state.clock - last < 10) return;
+  wardCredit.set(rule.id, state.clock);
+  link.reportSaved(rule.id);
+}
 
 // third-person camera rig
 const cam = {
@@ -238,7 +265,9 @@ function loadStage(index) {
   if (state.runner) state.runner.setLevel(state.level);
   else state.runner = new Runner(state.level);
   world.loadLevel(state.level);
+  engine.newStage(index);              // wards: once per stage (restarting it or dying doesn't re-arm them)
   engine.resetLife();
+  engine.startWards();
   enemies.reset(state.level, engine.rules, state.runner);
   state.timeLeft = ROUND_SECONDS;
   state.phase = 'playing';
@@ -272,6 +301,15 @@ function typingInPanel(e) {
 window.addEventListener('keydown', (e) => {
   if (typingInPanel(e)) return;
   const k = e.key.toLowerCase();
+  if (!HOST && (k === 'p' || k === 'escape')) {
+    if (pauser.drawerOpen) pauser.closeLaws();
+    else pauser.toggle();
+    return;
+  }
+  if (!HOST && k === 'l') {
+    pauser.openLaws();
+    return;
+  }
   keys[k] = true;
   if (k === ' ' && !e.repeat) jumpBuffer = JUMP_BUFFER;
   if (k === 'enter' && HOST && state.phase !== 'playing') {
@@ -323,10 +361,83 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 
+// ---------------------------------------------------------------- pause (player mode)
+// Writing a law pauses your run: the laws drawer opens over the game and your world stops,
+// timers and all, until you come back. P or Esc pauses on a keyboard; leaving the app pauses too.
+const pauser = {
+  drawerOpen: false,
+  el: null,
+  setup() {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = `
+      <button id="pause-btn" class="run-chip" aria-label="Pause">❚❚</button>
+      <button id="laws-chip" class="run-chip">Laws</button>
+      <div id="pause" class="hidden">
+        <p class="pause-kicker">Paused</p>
+        <p class="pause-title">Your world is holding still.</p>
+        <button id="pause-resume" class="pause-main">Resume</button>
+        <button id="pause-laws" class="pause-alt">Write or repeal a law</button>
+        <p class="pause-keys">P or Esc to resume · L for laws</p>
+      </div>
+      <div id="laws-drawer" class="hidden">
+        <button id="laws-close" class="drawer-close">Back to the run</button>
+        <iframe id="laws-frame" title="Laws"></iframe>
+      </div>`;
+    view.append(...wrap.children);
+    const old = document.getElementById('laws-btn');
+    if (old) old.remove();
+    document.getElementById('pause-btn').onclick = () => this.pause();
+    document.getElementById('laws-chip').onclick = () => this.openLaws();
+    document.getElementById('pause-resume').onclick = () => this.resume();
+    document.getElementById('pause-laws').onclick = () => this.openLaws();
+    document.getElementById('laws-close').onclick = () => this.closeLaws();
+    window.addEventListener('message', (e) => {
+      if (e.origin === location.origin && e.data && e.data.type === 'laws:close') this.closeLaws();
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
+  },
+  pause() {
+    state.paused = true;
+    for (const k in keys) keys[k] = false;
+    if (touch) touch.reset();
+    if (!this.drawerOpen) document.getElementById('pause').classList.remove('hidden');
+  },
+  resume() {
+    state.paused = false;
+    document.getElementById('pause').classList.add('hidden');
+  },
+  toggle() {
+    if (state.paused) this.resume();
+    else this.pause();
+  },
+  openLaws() {
+    this.pause();
+    document.getElementById('pause').classList.add('hidden');
+    const frame = document.getElementById('laws-frame');
+    if (!frame.src) frame.src = '/join?embed=1';
+    document.getElementById('laws-drawer').classList.remove('hidden');
+    this.drawerOpen = true;
+  },
+  closeLaws() {
+    document.getElementById('laws-drawer').classList.add('hidden');
+    this.drawerOpen = false;
+    this.resume();
+  },
+};
+
 // ---------------------------------------------------------------- update
 function handleActions(actions) {
   for (const a of actions) {
     if (a.type === 'fired' && ui) ui.flash(a.rule.id);
+    if ((a.type === 'kill' || a.type === 'restart') && state.mods.ward) {
+      wardHeld(`Rule ${a.rule.id} can't touch you`);
+      continue;
+    }
+    if (a.type === 'ward-up') showToast(`Rule ${a.rule.id}: warded for ${a.rule.for} seconds`);
+    if (a.type === 'banish') {
+      const n = enemies.banishAll();
+      if (n) showToast(`Rule ${a.rule.id} banishes ${n === 1 ? 'the spirit' : `${n} spirits`}`);
+    }
     if (a.type === 'kill') {
       rewardLaw(a.rule, 'struck down');
       killRunner(`Rule ${a.rule.id}: ${a.rule.text}`, a.rule);
@@ -357,7 +468,7 @@ function update(dt) {
     state.bannerT -= dt;
     if (state.bannerT <= 0) hud.banner.classList.remove('show');
   }
-  if (state.phase !== 'playing') return;
+  if (state.phase !== 'playing' || state.paused) return;
 
   jumpBuffer = Math.max(0, jumpBuffer - dt);
   state.runTime += dt;
@@ -378,6 +489,7 @@ function update(dt) {
   for (const ev of events) {
     world.onRunnerEvent(ev);     // squash, stretch
     if (ev.type === 'jump') jumpBuffer = 0;
+    if (ev.type === 'warded') wardHeld('the lava can\'t burn you');
     if (ev.type === 'die') {
       killRunner(null);
       return;
@@ -404,6 +516,11 @@ function update(dt) {
       state.runner.vel[1] = 9;                     // bounce off its head
       world.onRunnerEvent({ type: 'jump' });
       showToast(`Banished a ${spiritTitle(ev.enemy.type)}!`);
+    }
+    if (ev.type === 'kill' && state.mods.ward) {
+      enemies.burn(ev);
+      wardHeld(`the ${spiritTitle(ev.enemy.type)} burns away`);
+      continue;
     }
     if (ev.type === 'kill') {
       const who = spiritTitle(ev.enemy.type);
@@ -452,13 +569,19 @@ function clock(sec) {
   return `${m}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 }
 
+function wardHud() {
+  if (state.mods.ward) return `  ✦ warded ${Math.ceil(engine.wardLeft())}s`;
+  const waking = engine.wardWakingIn();
+  return waking > 0 ? `  ✦ ward in ${Math.ceil(waking)}` : '';
+}
+
 function updateHUD() {
   const zone = currentZone();
   if (HOST) {
     hud.stats.textContent = `⏱ ${Math.ceil(state.timeLeft)}s   ✝ ${state.deaths}   📜 ${engine.rules.length}`;
   } else {
     const rank = state.me && state.me.rank ? `#${state.me.rank}  ` : '';
-    hud.stats.textContent = `${rank}✝ ${state.deaths}  ⏱ ${clock(state.runTime)}`;
+    hud.stats.textContent = `${rank}✝ ${state.deaths}  ⏱ ${clock(state.runTime)}${wardHud()}`;
   }
   hud.zone.textContent = zone ? `${zone.name} territory` : '';
   hud.zone.style.color = zone ? zone.color : '';
@@ -516,8 +639,14 @@ function frame(now) {
   const dt = Math.min(1 / 30, raw);
   last = now;
   watchPerformance(raw);
-  update(dt);
-  world.update(dt, state.runner, state.mods);
+  const step = state.paused ? 0 : dt;
+  update(step);
+  wardShell.visible = !!state.mods.ward && state.phase === 'playing';
+  if (wardShell.visible) {
+    wardShell.position.set(state.runner.pos[0], state.runner.pos[1] + 0.45, state.runner.pos[2]);
+    wardShell.material.opacity = 0.12 + 0.06 * Math.sin(now / 160);
+  }
+  world.update(step, state.runner, state.mods);
   updateCamera(dt);
   updateHUD();
   world.render();
@@ -538,6 +667,7 @@ async function start() {
     }
     // pick up where you got to
     if (me.best > 1) loadStage(me.best - 1);
+    pauser.setup();
   }
   requestAnimationFrame(frame);
 }

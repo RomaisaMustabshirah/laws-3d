@@ -76,6 +76,25 @@ Three.js, the QR code library and the fonts (Yuji Syuku and Shippori Mincho, SIL
 | R | Restart the stage |
 | J | Show / hide the big join QR code |
 | Enter | Continue after a stage clear / round over |
+| P or Esc | Pause / resume (players) |
+| L | Open the laws drawer, paused (players) |
+
+Players can pause at any time with **❚❚**, and tapping **Laws** opens the laws page in a drawer over the game.
+Your own world stops while it's open, timers included, and **Back to the run** picks up exactly where you were.
+Switching away from the browser pauses too.
+
+## Blessings: laws that help
+
+Not every law has to be deadly. A **blessing** helps every runner, and is marked in gold in the rulebook.
+
+| Blessing | What it does | Limits |
+|---|---|---|
+| **Ward** (`"ward": true`) | No law can kill you or send you home: lava holds you like stone, and spirits that touch you burn away. Falling and the course's own spikes still kill. | Needs no trigger: while the law stands, **every stage** gives each runner one ward, waking **2.5 seconds after the stage starts** ("✦ ward in 2" shows it coming) and lasting 1–8 seconds. Strictly once per stage: dying (even before it wakes) or restarting the stage doesn't bring it back. |
+| **Banish** (`"banish": true`) | Every cursed spirit on the course vanishes at once. | Not always, not on every jump or landing; on a timer at most every 10 s. |
+| **A color made solid** (`"becomes": {"red": "solid"}`) | Turns a cursed color back into plain ground. The newer law overrules the older one. | None |
+
+When your ward saves another runner, you earn **+5** (once per runner every 10 seconds).
+A blessing can't also curse: wards and banishings can't share a law with kill, sent home or summon.
 
 ## The rule grammar
 
@@ -183,6 +202,7 @@ Every phone runs its own copy of the course, under the same shared laws.
 | Clear a stage (reach the next one for the first time) | **10 + the new stage number**, up to 50: Stage 2 pays 12, Stage 10 pays 20 |
 | Another runner dies on your colony's island | **+2** for every member |
 | Your law kills another player's runner | **+10** for you |
+| Your ward saves another player's runner | **+5** for you |
 
 On a phone: drag on the left half of the screen for the thumbstick (up = forward, sideways = turn), tap
 **JUMP** on the right. On a computer, play.html uses the keyboard.

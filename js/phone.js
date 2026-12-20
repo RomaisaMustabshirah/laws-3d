@@ -1,7 +1,7 @@
 // phone.js — the audience's page: join a colony, spend points to propose laws.
 
 import { PRESETS } from './presets.js';
-import { validateRule } from './rules.js';
+import { validateRule, isBlessing } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -191,11 +191,19 @@ function renderRules(rules) {
     const li = document.createElement('li');
     if (r.overruledBy) li.classList.add('over');
     li.textContent = `${r.id}. ${r.text}`;
+    if (r.do && isBlessing(r)) {
+      li.classList.add('blessing');
+      const tag = document.createElement('span');
+      tag.className = 'bless-tag';
+      tag.textContent = 'blessing';
+      li.prepend(tag);
+    }
     const by = document.createElement('span');
     by.className = 'by';
     by.textContent = r.author ? `— ${r.author.name} (${colonyOf(r.author.colony).name})` : '— the Arbiter';
     if (r.mine) by.textContent += ' · yours';
     if (r.kills) by.textContent += ` · ☠ ${r.kills}`;
+    if (r.saves) by.textContent += ` · ✦ saved ${r.saves}`;
     if (r.overruledBy) by.textContent += ` · overruled by Rule ${r.overruledBy}`;
     li.appendChild(by);
     // any law can be repealed — for a price, once it has stood for 90 seconds
@@ -329,6 +337,15 @@ function syncBuilder() {
   $('b-color').classList.toggle('hidden', eff !== 'becomes');
   $('b-behaviour').classList.toggle('hidden', eff !== 'becomes');
 
+  // a ward never lasts forever: switch "For" to seconds (1–8) when it's chosen
+  // a ward needs no trigger: it comes 2.5 s into every stage and lasts 1–8 seconds
+  if (eff === 'ward') {
+    $('b-when').value = 'always';
+    $('b-for').value = 'seconds';
+    $('b-for-sec').value = String(Math.min(8, Math.max(1, Number($('b-for-sec').value) || 5)));
+  }
+  if (eff === 'banish' && when === 'always') $('b-when').value = 'every';
+  $('b-when-sec').classList.toggle('hidden', !['standstill', 'every'].includes($('b-when').value));
   $('b-for-sec').classList.toggle('hidden', $('b-for').value !== 'seconds');
 }
 
@@ -346,7 +363,7 @@ function buildRule() {
   else doo[eff] = true;
 
   const target = eff === 'becomes' ? 'tiles'
-    : ['wind', 'dark', 'fog', 'invert'].includes(eff) || eff.startsWith('spawn-') ? 'world' : 'runner';
+    : ['wind', 'dark', 'fog', 'invert', 'banish'].includes(eff) || eff.startsWith('spawn-') ? 'world' : 'runner';
   const dur = $('b-for').value === 'seconds' ? Number($('b-for-sec').value) || 5 : 'permanent';
   return { text: $('b-text').value.trim(), when, target, do: doo, for: dur };
 }
@@ -404,8 +421,23 @@ async function propose() {
   }
 }
 
+// ---------------------------------------------------------------- inside the run (laws drawer)
+// play.html opens this page in a drawer while your run is paused: "Enter the Culling" closes it.
+const EMBEDDED = new URLSearchParams(location.search).has('embed') && window.parent !== window;
+function setupEmbedded() {
+  if (!EMBEDDED) return;
+  document.body.classList.add('embedded');
+  const run = $('run-btn');
+  run.textContent = 'Back to the run';
+  run.addEventListener('click', (e) => {
+    e.preventDefault();
+    window.parent.postMessage({ type: 'laws:close' }, location.origin);
+  });
+}
+
 // ---------------------------------------------------------------- start
 async function start() {
+  setupEmbedded();
   info = await fetch('/api/info').then((r) => r.json()).catch(() => info);
   renderPicks();
   syncBuilder();

@@ -29,6 +29,12 @@ export const PRESETS = [
   { text: 'Touching blue wakes a spitter for 12 seconds.', when: 'touch:blue', target: 'world', do: { spawn: 'spitter' }, for: 12 },
   { text: 'Whoever stands still for two seconds is noticed.', when: 'standstill:2', target: 'world', do: { spawn: 'wraith' }, for: 8 },
 
+  // ---- blessings: laws that help every runner ----
+  { text: 'Every stage opens with a ward: eight seconds no law can touch you.', when: 'always', target: 'runner', do: { ward: true }, for: 8 },
+  { text: 'A brief grace at the start of every stage.', when: 'always', target: 'runner', do: { ward: true }, for: 4 },
+  { text: 'Every 30 seconds, the spirits are banished.', when: 'every:30', target: 'world', do: { banish: true }, for: 'permanent' },
+  { text: 'Red is only stone again.', when: 'always', target: 'tiles', do: { becomes: { red: 'solid' } }, for: 'permanent' },
+
   // ---- a contradiction: add "Red is lava." first, then this one overrules it ----
   { text: 'Red is merciful: it bounces instead.', when: 'always', target: 'tiles', do: { becomes: { red: 'bouncy' } }, for: 'permanent' },
 ];

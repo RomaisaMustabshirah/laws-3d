@@ -412,3 +412,7 @@ button:hover { filter: brightness(1.1); }
 .rule-x:disabled { background: transparent; color: var(--muted); font-weight: normal; font-size: 11px; cursor: default; }
 
 .race-row small { color: var(--muted); text-align: right; }
+
+/* blessings: laws that help every runner */
+#rulebook li.blessing { box-shadow: inset 3px 0 0 #d9b56a; }
+#rulebook li.blessing .rule-text::before { content: "✦ "; color: #d9b56a; }

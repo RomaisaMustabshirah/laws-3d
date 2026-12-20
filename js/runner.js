@@ -105,10 +105,14 @@ export class Runner {
     const touchingNow = new Set();
     let died = null;
     let exit = false;
+    let warded = false;
     for (const box of this.level.boxes) {
       if (!this.overlaps(box, half, 0.04)) continue;
       const b = behaviourOf(box, mods);
-      if (b === 'lava') died = died || 'lava';
+      if (b === 'lava') {
+        if (mods.ward) warded = true;              // a ward: the lava can't burn you
+        else died = died || 'lava';
+      }
       if (b === 'spike') died = died || 'spike';
       if (b === 'exit') exit = true;
       // sanctuaries don't count as touching a color, so "touching gray kills" can't trap you at the start
@@ -129,6 +133,7 @@ export class Runner {
     if (this.onGround && !moving && hSpeed < 0.3) this.stillTime += dt;
     else this.stillTime = 0;
 
+    if (warded && !died) events.push({ type: 'warded', cause: 'lava' });
     if (died) events.push({ type: 'die', cause: died });
     else if (exit) events.push({ type: 'exit' });
     return events;
@@ -140,7 +145,7 @@ export class Runner {
     let hit = null;
     for (const box of this.level.boxes) {
       const b = behaviourOf(box, mods);
-      if (!isSolid(b)) continue;
+      if (!isSolid(b) && !(b === 'lava' && mods.ward)) continue;   // warded: lava holds you like stone
       if (!this.overlaps(box, half)) continue;
       // a low lip (a seal stone) is stepped onto, not walked into
       if (axis !== 1 && down < 0 && box.max[1] - (this.pos[1] - half[1]) <= 0.12) {

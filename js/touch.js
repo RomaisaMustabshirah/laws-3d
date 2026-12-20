@@ -78,6 +78,17 @@ export class TouchControls {
     this.base.classList.remove('on');
   }
 
+  // let go of everything (the game was paused mid-press)
+  reset() {
+    this.stickId = null;
+    this.x = 0;
+    this.y = 0;
+    this.jumpQueued = false;
+    this.knob.style.transform = '';
+    this.base.classList.remove('on');
+    this.jump.classList.remove('down');
+  }
+
   // read once per frame
   takeJump() {
     const j = this.jumpQueued;

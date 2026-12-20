@@ -53,4 +53,9 @@ export class PlayerLink {
   reportDeath(colony, ruleId) {
     return this.post('/api/run/death', { colony, ruleId });
   }
+
+  // a blessing (ward) just saved this runner: its author earns a little
+  reportSaved(ruleId) {
+    return this.post('/api/run/saved', { ruleId });
+  }
 }

@@ -332,3 +332,15 @@ body:has(.gate:not(.hidden)) { background: var(--ink); }
 
   .screen { max-width: 640px; padding-top: 40px; }
 }
+
+/* inside the run's laws drawer: the drawer already has its own "Back to the run" bar */
+body.embedded .screen { padding-top: 12px; min-height: 0; }
+body.embedded .run-btn, body.embedded .run-btn + .hint { display: none; }
+
+/* blessings in the rulebook */
+#rules li.blessing { border-left: 2px solid #d9b56a; padding-left: 10px; }
+.bless-tag {
+  display: inline-block; margin-right: 8px; padding: 0 6px;
+  border: 1px solid #d9b56a; color: #d9b56a; border-radius: 2px;
+  font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; vertical-align: 2px;
+}

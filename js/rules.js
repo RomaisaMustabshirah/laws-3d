@@ -16,6 +16,16 @@
 //            becomes: { <color>: <behaviour> }  e.g. { "red": "lava" }
 //                     behaviours: solid | lava | bouncy | ice | ghost | drift
 //
+// Blessings (good laws that work against deadly ones):
+//            ward                            → true   while it lasts, no law can kill the runner or send it
+//                                                     home: lava doesn't burn, spirits that touch it are burnt
+//                                                     away. Falling and the course's own spikes still kill.
+//                                                     A ward needs no trigger: while the law stands, every stage
+//                                                     gives each runner one ward, waking WARD_DELAY seconds after
+//                                                     the stage starts and lasting 1–8 seconds ("for").
+//            banish                          → true   every cursed spirit on the course vanishes at once.
+//                                                     Not "always"; on a timer, at most every 10 seconds.
+//
 // Contradictions: when two permanent rules give the same color different behaviours,
 // the newer law overrules the older one. overruled() reports which.
 //
@@ -32,8 +42,19 @@ export const LAW_LOCK_SECONDS = 90;
 const UNAVOIDABLE = ['always', 'every', 'land', 'jump'];
 
 const MULT_KEYS = ['gravity', 'speed', 'jump', 'size'];
-const FLAG_KEYS = ['reverse', 'dark', 'fog', 'invert', 'kill', 'restart'];
-const INSTANT_KEYS = ['kill', 'restart', 'spawn'];   // happen once when fired, never stack
+const FLAG_KEYS = ['reverse', 'dark', 'fog', 'invert', 'kill', 'restart', 'ward', 'banish'];
+const INSTANT_KEYS = ['kill', 'restart', 'spawn', 'banish'];   // happen once when fired, never stack
+const WARD_MAX = 8;            // seconds a ward can last
+export const WARD_DELAY = 2.5; // seconds after a stage starts (or the law arrives) before the ward wakes
+const BANISH_EVERY_MIN = 10;
+
+// A blessing helps every runner: a ward, a banishing, or turning a color back into plain ground.
+export function isBlessing(rule) {
+  const d = rule.do || {};
+  if (d.ward || d.banish) return true;
+  const becomes = d.becomes ? Object.values(d.becomes) : [];
+  return becomes.length > 0 && becomes.every((b) => b === 'solid') && !d.kill && !d.restart && !d.spawn;
+}
 // Cursed spirits, ranked by grade: 1 is the most dangerous.
 export const SPIRITS = {
   wraith: { name: 'Wraith', grade: 1, about: 'hunts the runner through the air' },
@@ -64,6 +85,7 @@ export function defaultMods() {
   return {
     gravity: 1, speed: 1, jump: 1, size: 1, wind: 0,
     reverse: false, dark: false, fog: false, invert: false,
+    ward: false,
     colorBehaviour: {},
     touchCursed: [],          // colors a "touching it kills / sends you home" law has cursed
   };
@@ -140,13 +162,40 @@ export function validateRule(raw) {
       errors.push('"for" must be "permanent" or 0.5–30 seconds.');
     }
   }
-  if (trig && trig.type === 'always') duration = 'permanent';
+  // a ward always comes at the start of a stage, whatever trigger was asked for, and lasts a few seconds
+  const ward = !!(clean.ward && !clean.kill && !clean.restart && !clean.spawn);
+  let wardWhen = when;
+  if (ward) {
+    wardWhen = 'always';
+    if (duration === 'permanent' || duration > WARD_MAX) {
+      if (raw.for !== undefined && raw.for !== 'permanent' && Number.isFinite(Number(raw.for))) {
+        errors.push(`A ward lasts 1–${WARD_MAX} seconds.`);
+      } else {
+        duration = 5;                    // no length given: five seconds of grace
+      }
+    }
+  } else if (trig && trig.type === 'always') {
+    duration = 'permanent';
+  }
 
   // The Arbiter's core law: a rule may not simply end the game.
   // The Arbiter's core law: a rule may not simply end the game. Death has to be avoidable.
   // gravity flipped for good leaves every island out of reach above you
   if (trig && trig.type === 'always' && clean.gravity < 0) {
     errors.push('Rejected: gravity flipped forever would leave every island out of reach. Give it a time limit or a trigger.');
+  }
+  // blessings: strong, so they come and go
+  if (clean.ward || clean.banish) {
+    if (clean.kill || clean.restart || clean.spawn) errors.push('A blessing can\'t also curse: keep wards and banishings in a law of their own.');
+    if (clean.banish && trig && trig.type === 'always') {
+      errors.push('Rejected: banishing spirits forever would cancel every summoning. Put it on a timer or a trigger.');
+    }
+  }
+  if (clean.banish && trig && (trig.type === 'jump' || trig.type === 'land')) {
+    errors.push('Rejected: banishing on every jump or landing would leave no spirit standing. Use a timer, standing still, or touching a color.');
+  }
+  if (clean.banish && trig && trig.type === 'every' && trig.arg < BANISH_EVERY_MIN) {
+    errors.push(`Banishing on a timer can come at most every ${BANISH_EVERY_MIN} seconds.`);
   }
   if (trig && UNAVOIDABLE.includes(trig.type) && (clean.kill || clean.restart)) {
     const what = clean.kill ? 'kills' : 'sends home';
@@ -155,10 +204,10 @@ export function validateRule(raw) {
   }
 
   if (errors.length) return { ok: false, errors };
-  return { ok: true, errors: [], rule: { text, when, target, do: clean, for: duration } };
+  return { ok: true, errors: [], rule: { text, when: wardWhen, target, do: clean, for: duration } };
 }
 
-function applyEffect(m, d, n) {
+function applyEffect(m, d, n, timed = false) {
   for (const k of MULT_KEYS) {
     if (d[k] !== undefined) m[k] *= Math.pow(d[k], n);
   }
@@ -166,6 +215,7 @@ function applyEffect(m, d, n) {
   if (d.reverse && n % 2 === 1) m.reverse = !m.reverse;
   if (d.invert && n % 2 === 1) m.invert = !m.invert;
   if (d.dark) m.dark = true;
+  if (d.ward && timed) m.ward = true;       // a ward protects only while its few seconds run
   if (d.fog) m.fog = true;
   if (d.becomes) Object.assign(m.colorBehaviour, d.becomes);
 }
@@ -204,6 +254,9 @@ export class RuleEngine {
   constructor() {
     this.rules = [];
     this.timed = [];
+    this.wardUsed = new Set();   // ward laws already used up on this stage
+    this.wardWaking = [];        // { rule, left }: wards waking up
+    this.stageKey = null;
     this.clock = 0;
     this.nextId = 1;
   }
@@ -227,12 +280,15 @@ export class RuleEngine {
     };
     if (rule.trig.type === 'every') rule.nextAt = this.clock + rule.trig.arg;
     this.rules.push(rule);
+    if (rule.do.ward) this.startWards();     // a new ward law: this stage's ward wakes shortly
     return { ok: true, errors: [], rule };
   }
 
   clear() {
     this.rules = [];
     this.timed = [];
+    this.wardUsed.clear();
+    this.wardWaking = [];
     this.nextId = 1;
   }
 
@@ -242,6 +298,7 @@ export class RuleEngine {
     if (!rule) return null;
     this.rules = this.rules.filter((r) => r !== rule);
     this.timed = this.timed.filter((t) => t.rule !== rule);
+    this.wardWaking = this.wardWaking.filter((w) => w.rule !== rule);
     return rule;
   }
 
@@ -252,11 +309,31 @@ export class RuleEngine {
 
   // Called when the runner dies or a new round starts: rules stay, their effects on this life reset.
   resetLife() {
+    this.wardWaking = [];
     this.timed = [];
     for (const r of this.rules) {
       r.stack = 0;
       r.fired = false;
     }
+    // wards are once per stage: dying doesn't bring a ward back, even one that hadn't woken yet
+  }
+
+  // Every ward law not yet used on this stage starts waking up, and is spent for this stage.
+  startWards() {
+    for (const r of this.rules) {
+      if (!r.do.ward || this.wardUsed.has(r.id)) continue;
+      this.wardUsed.add(r.id);
+      this.wardWaking.push({ rule: r, left: WARD_DELAY });
+    }
+  }
+
+  // A new stage: every ward can be used once more. Restarting the same stage doesn't count.
+  newStage(key) {
+    if (key === this.stageKey) return;
+    this.stageKey = key;
+    this.wardUsed.clear();
+    this.wardWaking = [];
+    this.timed = this.timed.filter((t) => !t.rule.do.ward);
   }
 
   fire(rule) {
@@ -267,6 +344,7 @@ export class RuleEngine {
       else this.timed.push({ rule, left: rule.for });
     }
     if (rule.do.spawn) actions.push({ type: 'spawn', rule, enemy: rule.do.spawn });
+    if (rule.do.banish) actions.push({ type: 'banish', rule });
     if (rule.do.kill) actions.push({ type: 'kill', rule });
     else if (rule.do.restart) actions.push({ type: 'restart', rule });
     return actions;
@@ -290,6 +368,16 @@ export class RuleEngine {
 
     for (const t of this.timed) t.left -= dt;
     this.timed = this.timed.filter((t) => t.left > 0);
+
+    // wards waking up: protection starts once the delay runs out
+    for (const w of this.wardWaking) {
+      w.left -= dt;
+      if (w.left <= 0) {
+        this.timed.push({ rule: w.rule, left: w.rule.for });
+        actions.push({ type: 'ward-up', rule: w.rule });
+      }
+    }
+    this.wardWaking = this.wardWaking.filter((w) => w.left > 0);
 
     for (const r of this.rules) {
       if (r.trig.type === 'every') {
@@ -331,6 +419,22 @@ export class RuleEngine {
     return out;
   }
 
+  // Seconds until a ward wakes (0 = none waking).
+  wardWakingIn() {
+    return this.wardWaking.reduce((m, w) => (m === 0 ? w.left : Math.min(m, w.left)), 0);
+  }
+
+  // Seconds of ward left (0 = none).
+  wardLeft() {
+    return this.timed.filter((x) => x.rule.do.ward).reduce((m, x) => Math.max(m, x.left), 0);
+  }
+
+  // The ward law protecting the runner right now, if any (for crediting its author).
+  activeWard() {
+    const t = this.timed.find((x) => x.rule.do.ward);
+    return t ? t.rule : null;
+  }
+
   // The world's current physics, computed from every rule.
   mods() {
     const m = defaultMods();
@@ -338,7 +442,7 @@ export class RuleEngine {
       if (r.trig.type === 'always') applyEffect(m, r.do, 1);
       else if (r.stack > 0) applyEffect(m, r.do, r.stack);
     }
-    for (const t of this.timed) applyEffect(m, t.rule.do, 1);
+    for (const t of this.timed) applyEffect(m, t.rule.do, 1, true);
     m.touchCursed = [...new Set(this.rules
       .filter((r) => r.trig.type === 'touch' && (r.do.kill || r.do.restart))
       .map((r) => r.trig.arg))];
