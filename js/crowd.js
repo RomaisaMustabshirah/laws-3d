@@ -1,0 +1,171 @@
+// crowd.js — the game screen's link to server.py: QR code, colonies, proposals, points.
+//
+// The game is the authority. Phones send proposals to the server, the server passes them here,
+// the rule engine judges them, and the verdict goes back. Points are kept by the server.
+
+import qrcode from '../vendor/qrcode.mjs';
+
+export class Crowd {
+  // onProposal(rule, author) must return the engine's result: { ok, errors, rule, overrules }
+  constructor({ onProposal }) {
+    this.onProposal = onProposal;
+    this.online = false;
+    this.colonies = [];
+    this.players = [];
+    this.joinUrl = '';
+
+    this.el = {
+      status: document.getElementById('crowd-status'),
+      qr: document.getElementById('qr'),
+      url: document.getElementById('join-url'),
+      scores: document.getElementById('colony-scores'),
+      feed: document.getElementById('crowd-feed'),
+      big: document.getElementById('big-qr'),
+      bigCode: document.getElementById('big-qr-code'),
+      bigUrl: document.getElementById('big-qr-url'),
+      newGame: document.getElementById('new-game'),
+    };
+    this.el.newGame.addEventListener('click', () => this.post('/api/host/reset', {}));
+    this.connect();
+  }
+
+  async connect() {
+    try {
+      const res = await fetch('/api/info');
+      if (!res.ok) throw new Error('no crowd server');
+      const info = await res.json();
+      this.colonies = info.colonies;
+      this.joinUrl = info.joinUrl;
+      this.cost = info.cost;
+      this.drawQR();
+    } catch (e) {
+      this.setStatus('Offline — start the game with  python server.py  to let phones join.', false);
+      return;
+    }
+
+    const es = new EventSource('/api/events?role=host');
+    es.onopen = () => this.setStatus(`Online · a law costs ${this.cost} points`, true);
+    es.onerror = () => this.setStatus('Reconnecting to server.py…', false);
+    es.onmessage = (e) => this.handle(JSON.parse(e.data));
+  }
+
+  setStatus(text, online) {
+    this.online = online;
+    this.el.status.textContent = text;
+    this.el.status.className = online ? 'good' : 'bad';
+  }
+
+  drawQR() {
+    const qr = qrcode(0, 'M');
+    qr.addData(this.joinUrl);
+    qr.make();
+    // dark modules on a white quiet zone so every phone camera can read it
+    this.el.qr.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 3, scalable: true });
+    this.el.bigCode.innerHTML = qr.createSvgTag({ cellSize: 8, margin: 3, scalable: true });
+    this.el.url.textContent = this.joinUrl;
+    this.el.url.href = this.joinUrl;
+    this.el.bigUrl.textContent = this.joinUrl;
+  }
+
+  toggleBigQR() {
+    if (!this.joinUrl) return;
+    this.el.big.classList.toggle('show');
+  }
+
+  // ---------------------------------------------------------------- incoming
+  handle(msg) {
+    if (msg.type === 'hello') {
+      this.players = msg.players;
+      this.renderScores(msg.colonies);
+      (msg.feed || []).forEach((item) => this.addFeed(item));
+    }
+    if (msg.type === 'scores') {
+      this.players = msg.players;
+      this.renderScores(msg.colonies);
+    }
+    if (msg.type === 'feed') this.addFeed(msg.item);
+    if (msg.type === 'proposal') this.judge(msg);
+  }
+
+  judge(msg) {
+    const result = this.onProposal(msg.rule, msg.author);
+    this.post('/api/host/verdict', {
+      proposalId: msg.id,
+      ok: result.ok,
+      errors: result.errors || [],
+      ruleId: result.ok ? result.rule.id : null,
+      text: result.ok ? result.rule.text : '',
+      overrules: result.overrules || [],
+    });
+  }
+
+  // ---------------------------------------------------------------- outgoing
+  async post(path, body) {
+    if (!this.online) return null;
+    try {
+      const res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return await res.json();
+    } catch (e) {
+      return null;
+    }
+  }
+
+  awardColony(colony, amount, reason) {
+    return this.post('/api/host/award', { colony, amount, reason });
+  }
+
+  // reason: what the player sees on their phone · publicText: what everyone sees in the feed
+  awardPlayer(pid, amount, reason, publicText) {
+    return this.post('/api/host/award', { pid, amount, reason, public: publicText });
+  }
+
+  nextRound() {
+    return this.post('/api/host/round', {});
+  }
+
+  // Phones show the rulebook too. overruled: Map(ruleId → { by }) from the engine.
+  pushRulebook(rules, overruled) {
+    const list = rules.map((r) => ({
+      id: r.id,
+      text: r.text,
+      author: r.author ? { name: r.author.name, colony: r.author.colony } : null,
+      overruledBy: overruled.has(r.id) ? overruled.get(r.id).by : null,
+    }));
+    return this.post('/api/host/rulebook', { rules: list });
+  }
+
+  colonyName(id) {
+    const c = this.colonies.find((x) => x.id === id);
+    return c ? c.name : '';
+  }
+
+  // ---------------------------------------------------------------- drawing
+  renderScores(colonies) {
+    const box = this.el.scores;
+    box.replaceChildren();
+    for (const c of colonies) {
+      const row = document.createElement('div');
+      row.className = 'colony-row';
+      row.style.borderLeftColor = c.color;
+      const name = document.createElement('span');
+      name.textContent = `${c.name} · ${c.members}`;
+      const pts = document.createElement('b');
+      pts.textContent = `${c.earned} pts`;
+      row.append(name, pts);
+      box.appendChild(row);
+    }
+  }
+
+  addFeed(item) {
+    const li = document.createElement('li');
+    li.textContent = item.text;
+    const c = this.colonies.find((x) => x.id === item.colony);
+    if (c) li.style.borderLeftColor = c.color;
+    this.el.feed.prepend(li);
+    while (this.el.feed.children.length > 8) this.el.feed.lastChild.remove();
+  }
+}

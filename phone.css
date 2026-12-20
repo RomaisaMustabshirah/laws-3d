@@ -1,0 +1,147 @@
+:root {
+  --bg: #070407;
+  --panel: #140a0f;
+  --line: #2e1a20;
+  --text: #efe6da;
+  --muted: #9a8a8c;
+  --gold: #e9c27a;
+  --good: #3fbf7f;
+  --bad: #e0435a;
+  --colony: #e9c27a;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 50% -10%, #3a0810 0%, var(--bg) 60%) fixed;
+  color: var(--text);
+  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  font-size: 15px;
+}
+
+.screen { padding: 18px 16px 40px; max-width: 520px; margin: 0 auto; }
+.hidden { display: none !important; }
+
+h1 { margin: 24px 0 4px; letter-spacing: 0.45em; color: var(--gold); font-size: 32px; font-family: Georgia, serif; text-shadow: 0 0 16px rgba(196, 24, 46, 0.8); }
+h2 { font-size: 15px; color: var(--gold); margin: 26px 0 10px; }
+h2 small { color: var(--muted); font-weight: normal; }
+.tagline { margin: 0 0 26px; color: var(--muted); font-family: Georgia, serif; font-style: italic; }
+
+label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 5px; }
+
+input, select {
+  width: 100%;
+  background: #0b0c12;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 11px 10px;
+  font-family: inherit;
+  font-size: 15px;
+}
+.row { display: flex; gap: 8px; }
+.row > :first-child { flex: 1; }
+.small { width: 30%; min-width: 92px; flex: none; }
+
+button {
+  width: 100%;
+  margin-top: 16px;
+  background: var(--gold);
+  color: #1a1400;
+  border: none;
+  border-radius: 6px;
+  padding: 14px;
+  font-family: inherit;
+  font-weight: bold;
+  font-size: 16px;
+}
+button:disabled { opacity: 0.45; }
+
+.status { min-height: 1.4em; font-size: 13px; }
+.status.good { color: var(--good); }
+.status.bad { color: var(--bad); }
+
+#me {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--panel);
+  border-left: 5px solid var(--colony);
+}
+#me-name { font-size: 18px; font-weight: bold; }
+#me-colony { color: var(--colony); font-size: 13px; margin-top: 2px; }
+.points { text-align: right; }
+.points span { display: block; font-size: 28px; font-weight: bold; color: var(--gold); }
+.points small { color: var(--muted); font-size: 11px; }
+
+.banner {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: rgba(63, 191, 127, 0.15);
+  color: var(--good);
+  font-size: 13px;
+}
+.banner.bad { background: rgba(217, 69, 95, 0.15); color: var(--bad); }
+
+details {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+
+#picks { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; max-height: 300px; overflow-y: auto; }
+#picks button {
+  margin: 0;
+  padding: 10px;
+  background: #0b0c12;
+  color: var(--text);
+  border: 1px solid var(--line);
+  font-family: Georgia, serif;
+  font-weight: normal;
+  font-size: 14px;
+  text-align: left;
+}
+#picks button.chosen { border-color: var(--gold); }
+
+#preview {
+  margin: 12px 0 0;
+  padding: 8px;
+  background: #0b0c12;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: pre-wrap;
+}
+
+#rules { padding-left: 0; list-style: none; margin: 0; }
+#rules li {
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  background: var(--panel);
+  border-left: 3px solid var(--line);
+  font-family: Georgia, serif;
+  font-size: 14px;
+}
+#rules li .by { display: block; font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--muted); margin-top: 3px; }
+#rules li.over { text-decoration: line-through; color: var(--muted); }
+
+.colony {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  background: var(--panel);
+  border-left: 4px solid;
+  border-radius: 4px;
+}
+.colony.mine { outline: 1px solid var(--line); }
+
+#feed { list-style: none; padding: 0; margin: 0; color: var(--muted); font-size: 13px; }
+#feed li { padding: 5px 0; border-bottom: 1px solid var(--line); }

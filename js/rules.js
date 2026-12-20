@@ -1,0 +1,290 @@
+// rules.js — the rule engine.
+//
+// Every rule follows one grammar:
+//   { "text": "...", "when": <trigger>, "target": <target>, "do": { <effects> }, "for": "permanent" | seconds }
+//
+// Triggers:  always | jump | land | standstill:<sec> | touch:<color> | every:<sec>
+// Targets:   runner | tiles | world          (informational for now; effects define what they touch)
+// Effects:   gravity, speed, jump, size      → multipliers (gravity can be negative = flipped)
+//            wind                            → push along +x (negative = the other way), adds up
+//            reverse, dark, fog, invert      → true   (invert = the camera turns upside down)
+//            kill, restart                   → true   (restart = sent back to the start, no death)
+//            becomes: { <color>: <behaviour> }  e.g. { "red": "lava" }
+//                     behaviours: solid | lava | bouncy | ice | ghost | drift
+//
+// Contradictions: when two permanent rules give the same color different behaviours,
+// the newer law overrules the older one. overruled() reports which.
+//
+// validateRule() is the safety gate. Later, the Arbiter (LLM) will only ever produce JSON
+// that must pass through here — the game never runs code it didn't write itself.
+
+import { COLORS, BEHAVIOURS } from './level.js';
+
+const MULT_KEYS = ['gravity', 'speed', 'jump', 'size'];
+const FLAG_KEYS = ['reverse', 'dark', 'fog', 'invert', 'kill', 'restart'];
+const INSTANT_KEYS = ['kill', 'restart'];   // happen once when fired, never stack
+const TARGETS = ['runner', 'tiles', 'world'];
+
+// Final limits after all rules stack, so the game always stays playable-ish.
+export const LIMITS = {
+  gravity: [0.2, 3],   // absolute value; sign is kept
+  speed: [0.25, 3],
+  jump: [0.3, 2.5],
+  size: [0.35, 2.5],
+  wind: [-4, 4],
+};
+
+const TRIGGER_RE = new RegExp(
+  '^(always|jump|land|standstill:\\d+(\\.\\d+)?|every:\\d+(\\.\\d+)?|touch:(' + COLORS.join('|') + '))$'
+);
+
+export function defaultMods() {
+  return {
+    gravity: 1, speed: 1, jump: 1, size: 1, wind: 0,
+    reverse: false, dark: false, fog: false, invert: false,
+    colorBehaviour: {},
+  };
+}
+
+export function parseTrigger(when) {
+  const [type, arg] = when.split(':');
+  if (type === 'standstill' || type === 'every') return { type, arg: Number(arg) };
+  if (type === 'touch') return { type, arg };
+  return { type, arg: null };
+}
+
+export function validateRule(raw) {
+  const errors = [];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { ok: false, errors: ['Rule must be a JSON object.'] };
+  }
+
+  const text = String(raw.text || '').trim().slice(0, 140) || 'An unnamed rule.';
+  const when = String(raw.when || 'always').trim();
+  if (!TRIGGER_RE.test(when)) errors.push(`Unknown trigger "${when}".`);
+
+  const trig = TRIGGER_RE.test(when) ? parseTrigger(when) : null;
+  if (trig && trig.type === 'every' && (trig.arg < 2 || trig.arg > 120)) errors.push('every:<sec> must be 2–120.');
+  if (trig && trig.type === 'standstill' && (trig.arg < 0.5 || trig.arg > 30)) errors.push('standstill:<sec> must be 0.5–30.');
+
+  const target = TARGETS.includes(raw.target) ? raw.target : 'runner';
+
+  const d = raw.do;
+  const clean = {};
+  if (!d || typeof d !== 'object' || Array.isArray(d)) {
+    errors.push('"do" must be an object of effects.');
+  } else {
+    for (const [k, v] of Object.entries(d)) {
+      if (MULT_KEYS.includes(k)) {
+        let n = Number(v);
+        if (!Number.isFinite(n)) { errors.push(`"${k}" must be a number.`); continue; }
+        if (k === 'gravity') {
+          n = Math.max(-3, Math.min(3, n));
+          if (Math.abs(n) < 0.2) n = n < 0 ? -0.2 : 0.2;
+        } else {
+          n = Math.max(0.25, Math.min(4, n));
+        }
+        clean[k] = n;
+      } else if (k === 'wind') {
+        const n = Number(v);
+        if (!Number.isFinite(n)) { errors.push('"wind" must be a number.'); continue; }
+        clean.wind = Math.max(-3, Math.min(3, n));
+      } else if (FLAG_KEYS.includes(k)) {
+        if (v) clean[k] = true;
+      } else if (k === 'becomes') {
+        if (!v || typeof v !== 'object') { errors.push('"becomes" must be { color: behaviour }.'); continue; }
+        const map = {};
+        for (const [color, beh] of Object.entries(v)) {
+          if (!COLORS.includes(color)) errors.push(`Unknown color "${color}".`);
+          else if (!BEHAVIOURS.includes(beh)) errors.push(`Unknown behaviour "${beh}".`);
+          else map[color] = beh;
+        }
+        if (Object.keys(map).length) clean.becomes = map;
+      } else {
+        errors.push(`Unknown effect "${k}".`);
+      }
+    }
+    if (Object.keys(clean).length === 0) errors.push('Rule has no valid effects.');
+  }
+
+  let duration = raw.for === undefined ? 'permanent' : raw.for;
+  if (duration !== 'permanent') {
+    duration = Number(duration);
+    if (!Number.isFinite(duration) || duration < 0.5 || duration > 30) {
+      errors.push('"for" must be "permanent" or 0.5–30 seconds.');
+    }
+  }
+  if (trig && trig.type === 'always') duration = 'permanent';
+
+  // The Arbiter's core law: a rule may not simply end the game.
+  if (trig && trig.type === 'always' && clean.kill) {
+    errors.push('Rejected: a rule that always kills the runner would end the game.');
+  }
+  if (trig && trig.type === 'always' && clean.restart) {
+    errors.push('Rejected: a rule that always sends the runner home would end the game.');
+  }
+
+  if (errors.length) return { ok: false, errors };
+  return { ok: true, errors: [], rule: { text, when, target, do: clean, for: duration } };
+}
+
+function applyEffect(m, d, n) {
+  for (const k of MULT_KEYS) {
+    if (d[k] !== undefined) m[k] *= Math.pow(d[k], n);
+  }
+  if (d.wind !== undefined) m.wind += d.wind * n;
+  if (d.reverse && n % 2 === 1) m.reverse = !m.reverse;
+  if (d.invert && n % 2 === 1) m.invert = !m.invert;
+  if (d.dark) m.dark = true;
+  if (d.fog) m.fog = true;
+  if (d.becomes) Object.assign(m.colorBehaviour, d.becomes);
+}
+
+function clampMods(m) {
+  const sign = Math.sign(m.gravity) || 1;
+  const g = Math.max(LIMITS.gravity[0], Math.min(LIMITS.gravity[1], Math.abs(m.gravity)));
+  m.gravity = sign * g;
+  for (const k of ['speed', 'jump', 'size', 'wind']) {
+    m[k] = Math.max(LIMITS[k][0], Math.min(LIMITS[k][1], m[k]));
+  }
+  return m;
+}
+
+export class RuleEngine {
+  constructor() {
+    this.rules = [];
+    this.timed = [];
+    this.clock = 0;
+  }
+
+  // author: { pid, name, colony } for laws proposed from a phone; null for the manual Arbiter
+  add(raw, author = null) {
+    const v = validateRule(raw);
+    if (!v.ok) return v;
+    const rule = {
+      ...v.rule,
+      author,
+      id: this.rules.length + 1,
+      trig: parseTrigger(v.rule.when),
+      stack: 0,
+      fired: false,
+      nextAt: null,
+    };
+    if (rule.trig.type === 'every') rule.nextAt = this.clock + rule.trig.arg;
+    this.rules.push(rule);
+    return { ok: true, errors: [], rule };
+  }
+
+  clear() {
+    this.rules = [];
+    this.timed = [];
+  }
+
+  // Called when the runner dies or a new round starts: rules stay, their effects on this life reset.
+  resetLife() {
+    this.timed = [];
+    for (const r of this.rules) {
+      r.stack = 0;
+      r.fired = false;
+    }
+  }
+
+  fire(rule) {
+    const actions = [{ type: 'fired', rule }];
+    const lasting = Object.keys(rule.do).filter((k) => !INSTANT_KEYS.includes(k));
+    if (lasting.length) {
+      if (rule.for === 'permanent') rule.stack++;
+      else this.timed.push({ rule, left: rule.for });
+    }
+    if (rule.do.kill) actions.push({ type: 'kill', rule });
+    else if (rule.do.restart) actions.push({ type: 'restart', rule });
+    return actions;
+  }
+
+  // Feed runner events (jump, land, touch) into the rules.
+  handle(event) {
+    const actions = [];
+    for (const r of this.rules) {
+      if (r.trig.type !== event.type) continue;
+      if (r.trig.type === 'touch' && r.trig.arg !== event.color) continue;
+      actions.push(...this.fire(r));
+    }
+    return actions;
+  }
+
+  // Time-based triggers: every:N and standstill:N.
+  update(dt, runner) {
+    this.clock += dt;
+    const actions = [];
+
+    for (const t of this.timed) t.left -= dt;
+    this.timed = this.timed.filter((t) => t.left > 0);
+
+    for (const r of this.rules) {
+      if (r.trig.type === 'every') {
+        while (this.clock >= r.nextAt) {
+          actions.push(...this.fire(r));
+          r.nextAt += r.trig.arg;
+        }
+      } else if (r.trig.type === 'standstill') {
+        if (runner.stillTime >= r.trig.arg && !r.fired) {
+          r.fired = true;
+          actions.push(...this.fire(r));
+        }
+        if (runner.stillTime === 0) r.fired = false;
+      }
+    }
+    return actions;
+  }
+
+  // Which rules have been overruled by a newer one?  Returns Map(ruleId → { by, color }).
+  // Only permanent, always-on color laws can contradict: "red is lava" then "red is ice".
+  overruled() {
+    const owner = {};          // color → id of the newest rule that decides it
+    const out = new Map();
+    for (const r of this.rules) {
+      if (r.trig.type !== 'always' || !r.do.becomes) continue;
+      for (const color of Object.keys(r.do.becomes)) {
+        if (owner[color] !== undefined) out.set(owner[color], { by: r.id, color });
+        owner[color] = r.id;
+      }
+    }
+    // a rule is only fully overruled if *every* color it set was taken over
+    for (const [id, info] of [...out]) {
+      const rule = this.rules[id - 1];
+      const colors = Object.keys(rule.do.becomes);
+      const stillOwns = colors.some((c) => owner[c] === id);
+      if (stillOwns) out.delete(id);
+      else info.colors = colors;
+    }
+    return out;
+  }
+
+  // The world's current physics, computed from every rule.
+  mods() {
+    const m = defaultMods();
+    for (const r of this.rules) {
+      if (r.trig.type === 'always') applyEffect(m, r.do, 1);
+      else if (r.stack > 0) applyEffect(m, r.do, r.stack);
+    }
+    for (const t of this.timed) applyEffect(m, t.rule.do, 1);
+    return clampMods(m);
+  }
+}
+
+export function summarize(rule) {
+  const parts = [];
+  for (const [k, v] of Object.entries(rule.do)) {
+    if (k === 'becomes') {
+      for (const [c, b] of Object.entries(v)) parts.push(`${c}→${b}`);
+    } else if (k === 'wind') {
+      parts.push(`wind ${v > 0 ? '+' : ''}${v}`);
+    } else if (typeof v === 'number') {
+      parts.push(`${k} ×${v}`);
+    } else {
+      parts.push(k);
+    }
+  }
+  const dur = rule.for === 'permanent' ? 'permanent' : `${rule.for}s`;
+  return `${rule.when} → ${parts.join(', ')} (${dur})`;
+}

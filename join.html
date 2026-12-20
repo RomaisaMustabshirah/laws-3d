@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#08090e" />
+  <title>Laws — join</title>
+  <link rel="stylesheet" href="phone.css" />
+</head>
+<body>
+  <!-- ---------------- join screen ---------------- -->
+  <section id="screen-join" class="screen">
+    <h1>LAWS</h1>
+    <p class="tagline">Write the rules someone else has to live by.</p>
+    <label for="name">Your name</label>
+    <input id="name" maxlength="16" autocomplete="nickname" placeholder="e.g. Romaisa" />
+    <button id="join-btn">Enter the game</button>
+    <p id="join-status" class="status"></p>
+  </section>
+
+  <!-- ---------------- player screen ---------------- -->
+  <section id="screen-play" class="screen hidden">
+    <header id="me">
+      <div>
+        <div id="me-name"></div>
+        <div id="me-colony"></div>
+      </div>
+      <div class="points"><span id="me-points">0</span><small>points</small></div>
+    </header>
+    <div id="sealed" class="banner bad hidden">Your powers are sealed. Earn a point to break the seal.</div>
+    <div id="toast" class="banner hidden"></div>
+
+    <h2>Propose a law <small id="cost"></small></h2>
+
+    <details open>
+      <summary>Quick picks</summary>
+      <div id="picks"></div>
+    </details>
+
+    <details id="builder" open>
+      <summary>Write your own</summary>
+
+      <label for="b-text">The law, as it will be announced</label>
+      <input id="b-text" maxlength="100" placeholder="Whoever jumps grows heavier." />
+
+      <label for="b-when">When</label>
+      <div class="row">
+        <select id="b-when">
+          <option value="always">always</option>
+          <option value="jump">the runner jumps</option>
+          <option value="land">the runner lands</option>
+          <option value="standstill">the runner stands still for…</option>
+          <option value="every">every…</option>
+          <option value="touch">the runner touches…</option>
+        </select>
+        <input id="b-when-sec" type="number" min="1" max="60" value="3" class="small hidden" />
+        <select id="b-when-color" class="small hidden">
+          <option>red</option><option>blue</option><option>green</option><option>gray</option>
+        </select>
+      </div>
+
+      <label for="b-effect">Then</label>
+      <div class="row">
+        <select id="b-effect">
+          <optgroup label="The runner">
+            <option value="gravity">gravity becomes ×</option>
+            <option value="speed">speed becomes ×</option>
+            <option value="jump">jump power becomes ×</option>
+            <option value="size">size becomes ×</option>
+            <option value="reverse">controls are reversed</option>
+            <option value="kill">the runner dies</option>
+            <option value="restart">the runner is sent home</option>
+          </optgroup>
+          <optgroup label="The world">
+            <option value="wind">a wind blows (strength)</option>
+            <option value="dark">the lights go out</option>
+            <option value="fog">fog rolls in</option>
+            <option value="invert">the world turns upside down</option>
+          </optgroup>
+          <optgroup label="A color">
+            <option value="becomes">a color becomes…</option>
+          </optgroup>
+        </select>
+        <input id="b-value" type="number" step="0.1" value="0.5" class="small" />
+        <select id="b-color" class="small hidden">
+          <option>red</option><option>blue</option><option>green</option><option>gray</option>
+        </select>
+        <select id="b-behaviour" class="small hidden">
+          <option>lava</option><option>bouncy</option><option>ice</option><option>ghost</option><option>drift</option><option>solid</option>
+        </select>
+      </div>
+
+      <label for="b-for">For</label>
+      <div class="row">
+        <select id="b-for">
+          <option value="permanent">ever (permanent)</option>
+          <option value="seconds">some seconds…</option>
+        </select>
+        <input id="b-for-sec" type="number" min="1" max="30" value="5" class="small hidden" />
+      </div>
+
+      <pre id="preview"></pre>
+    </details>
+
+    <button id="propose-btn">Submit to the Arbiter</button>
+    <p id="propose-status" class="status"></p>
+
+    <h2>The rulebook</h2>
+    <ol id="rules"></ol>
+
+    <h2>Colonies</h2>
+    <div id="colonies"></div>
+
+    <h2>Happening now</h2>
+    <ul id="feed"></ul>
+  </section>
+
+  <script type="module" src="js/phone.js"></script>
+</body>
+</html>

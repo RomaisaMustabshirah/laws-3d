@@ -1,0 +1,281 @@
+// phone.js — the audience's page: join a colony, spend points to propose laws.
+
+import { PRESETS } from './presets.js';
+import { validateRule } from './rules.js';
+
+const $ = (id) => document.getElementById(id);
+
+let me = null;
+let info = { cost: 20, colonies: [] };
+let chosenPick = null;      // index into PRESETS, or null when using the builder
+let toastTimer = null;
+let events = null;
+
+// ---------------------------------------------------------------- storage (rejoin after refresh)
+function savePid(pid) {
+  try { localStorage.setItem('laws-pid', pid); } catch (e) { /* private mode */ }
+}
+function loadPid() {
+  try { return localStorage.getItem('laws-pid'); } catch (e) { return null; }
+}
+
+// ---------------------------------------------------------------- server calls
+async function post(path, body) {
+  const res = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+  return data;
+}
+
+function colonyOf(id) {
+  return info.colonies.find((c) => c.id === id) || { name: '?', color: '#f5c542' };
+}
+
+// ---------------------------------------------------------------- join
+async function join() {
+  const name = $('name').value.trim();
+  if (!name) {
+    $('join-status').textContent = 'Type a name first.';
+    $('join-status').className = 'status bad';
+    return;
+  }
+  $('join-btn').disabled = true;
+  try {
+    const data = await post('/api/join', { name });
+    savePid(data.player.pid);
+    enter(data);
+  } catch (e) {
+    $('join-status').textContent = e.message;
+    $('join-status').className = 'status bad';
+    $('join-btn').disabled = false;
+  }
+}
+
+function enter(data) {
+  me = data.player;
+  $('screen-join').classList.add('hidden');
+  $('screen-play').classList.remove('hidden');
+  renderMe();
+  renderRules(data.rulebook || []);
+  renderColonies(data.colonies || []);
+  listen();
+}
+
+// ---------------------------------------------------------------- live updates
+function listen() {
+  if (events) events.close();
+  events = new EventSource(`/api/events?pid=${encodeURIComponent(me.pid)}`);
+  events.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'you') { me = msg.player; renderMe(); }
+    if (msg.type === 'scores') renderColonies(msg.colonies);
+    if (msg.type === 'rulebook') renderRules(msg.rules);
+    if (msg.type === 'feed') addFeed(msg.item);
+    if (msg.type === 'award') toast(`+${msg.amount} — ${msg.reason}`);
+    if (msg.type === 'verdict') onVerdict(msg);
+  };
+}
+
+function onVerdict(v) {
+  const s = $('propose-status');
+  if (v.ok) {
+    const over = v.overrules && v.overrules.length ? ` It overrules Rule ${v.overrules.join(', ')}.` : '';
+    s.textContent = `ACCEPTED as Rule ${v.ruleId}.${over}`;
+    s.className = 'status good';
+  } else {
+    s.textContent = 'REJECTED: ' + (v.errors || []).join(' ');
+    s.className = 'status bad';
+  }
+}
+
+// ---------------------------------------------------------------- drawing
+function renderMe() {
+  const c = colonyOf(me.colony);
+  document.documentElement.style.setProperty('--colony', c.color);
+  $('me-name').textContent = me.name;
+  $('me-colony').textContent = `${c.name} colony`;
+  $('me-points').textContent = me.points;
+  $('sealed').classList.toggle('hidden', !me.frozen);
+  $('cost').textContent = `(costs ${info.cost} points)`;
+  const can = !me.frozen && !me.pending && me.points >= info.cost;
+  $('propose-btn').disabled = !can;
+  $('propose-btn').textContent = me.pending ? 'The Arbiter is judging…' : 'Submit to the Arbiter';
+}
+
+function renderRules(rules) {
+  const ol = $('rules');
+  ol.replaceChildren();
+  if (!rules.length) {
+    const li = document.createElement('li');
+    li.textContent = 'No laws yet. The world is innocent.';
+    ol.appendChild(li);
+    return;
+  }
+  for (const r of rules) {
+    const li = document.createElement('li');
+    if (r.overruledBy) li.classList.add('over');
+    li.textContent = `${r.id}. ${r.text}`;
+    const by = document.createElement('span');
+    by.className = 'by';
+    by.textContent = r.author ? `— ${r.author.name} (${colonyOf(r.author.colony).name})` : '— the Arbiter';
+    if (r.overruledBy) by.textContent += ` · overruled by Rule ${r.overruledBy}`;
+    li.appendChild(by);
+    ol.appendChild(li);
+  }
+}
+
+function renderColonies(colonies) {
+  const box = $('colonies');
+  box.replaceChildren();
+  for (const c of colonies) {
+    const div = document.createElement('div');
+    div.className = 'colony' + (me && c.id === me.colony ? ' mine' : '');
+    div.style.borderLeftColor = c.color;
+    const name = document.createElement('span');
+    name.textContent = `${c.name} · ${c.members} ${c.members === 1 ? 'player' : 'players'}`;
+    const pts = document.createElement('b');
+    pts.textContent = `${c.earned} pts`;
+    div.append(name, pts);
+    box.appendChild(div);
+  }
+}
+
+function addFeed(item) {
+  const li = document.createElement('li');
+  li.textContent = item.text;
+  $('feed').prepend(li);
+  while ($('feed').children.length > 12) $('feed').lastChild.remove();
+}
+
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), 3500);
+}
+
+// ---------------------------------------------------------------- quick picks
+function renderPicks() {
+  const box = $('picks');
+  PRESETS.forEach((p, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = p.text;
+    b.addEventListener('click', () => {
+      chosenPick = chosenPick === i ? null : i;
+      [...box.children].forEach((el, j) => el.classList.toggle('chosen', j === chosenPick));
+      updatePreview();
+    });
+    box.appendChild(b);
+  });
+}
+
+// ---------------------------------------------------------------- the builder
+const NUMBER_EFFECTS = { gravity: 0.5, speed: 1.6, jump: 0.7, size: 1.5, wind: 1.5 };
+
+function syncBuilder() {
+  const when = $('b-when').value;
+  $('b-when-sec').classList.toggle('hidden', when !== 'standstill' && when !== 'every');
+  $('b-when-color').classList.toggle('hidden', when !== 'touch');
+
+  const eff = $('b-effect').value;
+  $('b-value').classList.toggle('hidden', !(eff in NUMBER_EFFECTS));
+  $('b-color').classList.toggle('hidden', eff !== 'becomes');
+  $('b-behaviour').classList.toggle('hidden', eff !== 'becomes');
+
+  $('b-for-sec').classList.toggle('hidden', $('b-for').value !== 'seconds');
+}
+
+function buildRule() {
+  const whenSel = $('b-when').value;
+  let when = whenSel;
+  if (whenSel === 'standstill' || whenSel === 'every') when = `${whenSel}:${Number($('b-when-sec').value) || 3}`;
+  if (whenSel === 'touch') when = `touch:${$('b-when-color').value}`;
+
+  const eff = $('b-effect').value;
+  const doo = {};
+  if (eff in NUMBER_EFFECTS) doo[eff] = Number($('b-value').value);
+  else if (eff === 'becomes') doo.becomes = { [$('b-color').value]: $('b-behaviour').value };
+  else doo[eff] = true;
+
+  const target = eff === 'becomes' ? 'tiles' : ['wind', 'dark', 'fog', 'invert'].includes(eff) ? 'world' : 'runner';
+  const dur = $('b-for').value === 'seconds' ? Number($('b-for-sec').value) || 5 : 'permanent';
+  return { text: $('b-text').value.trim(), when, target, do: doo, for: dur };
+}
+
+function currentRule() {
+  return chosenPick !== null ? { ...PRESETS[chosenPick] } : buildRule();
+}
+
+function updatePreview() {
+  const rule = currentRule();
+  $('builder').style.opacity = chosenPick !== null ? 0.45 : 1;
+  $('preview').textContent = JSON.stringify(rule, null, 1);
+}
+
+// effect choice → sensible default value
+$('b-effect').addEventListener('change', () => {
+  const eff = $('b-effect').value;
+  if (eff in NUMBER_EFFECTS) $('b-value').value = NUMBER_EFFECTS[eff];
+});
+
+for (const id of ['b-text', 'b-when', 'b-when-sec', 'b-when-color', 'b-effect', 'b-value', 'b-color', 'b-behaviour', 'b-for', 'b-for-sec']) {
+  $(id).addEventListener('input', () => {
+    if (chosenPick !== null) {
+      chosenPick = null;
+      [...$('picks').children].forEach((el) => el.classList.remove('chosen'));
+    }
+    syncBuilder();
+    updatePreview();
+  });
+}
+
+// ---------------------------------------------------------------- propose
+async function propose() {
+  const s = $('propose-status');
+  const rule = currentRule();
+  if (!rule.text) {
+    s.textContent = 'Write how your law will be announced.';
+    s.className = 'status bad';
+    return;
+  }
+  // check it here first, so obviously broken laws don't cost a trip to the Arbiter
+  const check = validateRule(rule);
+  if (!check.ok) {
+    s.textContent = 'Not a valid law: ' + check.errors.join(' ');
+    s.className = 'status bad';
+    return;
+  }
+  try {
+    await post('/api/propose', { pid: me.pid, rule });
+    s.textContent = 'Sent. The Arbiter is judging…';
+    s.className = 'status';
+  } catch (e) {
+    s.textContent = e.message;
+    s.className = 'status bad';
+  }
+}
+
+// ---------------------------------------------------------------- start
+async function start() {
+  info = await fetch('/api/info').then((r) => r.json()).catch(() => info);
+  renderPicks();
+  syncBuilder();
+  updatePreview();
+  $('join-btn').addEventListener('click', join);
+  $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
+  $('propose-btn').addEventListener('click', propose);
+
+  const pid = loadPid();
+  if (pid) {
+    const res = await fetch(`/api/me?pid=${encodeURIComponent(pid)}`).catch(() => null);
+    if (res && res.ok) enter(await res.json());
+  }
+}
+
+start();

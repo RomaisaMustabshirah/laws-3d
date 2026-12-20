@@ -1,0 +1,140 @@
+# LAWS
+
+*A world governed by rules its player did not write.*
+
+A 3D obstacle course over a lava sea. One runner climbs floating islands toward a glowing exit.
+Everyone else rewrites the laws of the world they run in —
+and every law is permanent. Rules stack, interact, and get exploited. An AI Arbiter judges each
+proposed law: accepted, rejected, or accepted *as amended*.
+
+## Status
+
+| Stage | What | State |
+|---|---|---|
+| 1 | 3D obstacle course (Three.js) + rule engine (rules added by hand) | ✅ |
+| 2 | Wind, fog, drifting blocks, inverted camera, sent-home rules; contradictions (newer law overrules older) | ✅ |
+| 3 | Crowd server: QR join, colonies, points, phone app | ✅ |
+| 4 | The Arbiter: plain-language rules judged by an LLM | ⏳ |
+| 5 | Feel: cursed-domain look (sky, Arbiter's eye, floating ruins, hooded runner, bloom) ✅ · sound ⏳ |
+
+## Run it
+
+No build step and nothing to install — only Python 3.7+.
+
+```bash
+cd laws
+python server.py
+```
+
+- **Game screen:** open `http://localhost:8000` on the computer (projector, laptop).
+- **Phones:** scan the QR code on the game screen (press **J** for a big one), or open the address it shows.
+  Phones must be on the **same Wi-Fi** as the computer. If Windows asks, allow Python on **private networks**.
+
+`python -m http.server` still runs the game on its own, without the crowd.
+
+Three.js and the QR code library are bundled in `vendor/`, so it works offline.
+
+## Controls
+
+| Key | Action |
+|---|---|
+| W A S D / arrows | Move (relative to the camera) |
+| Space | Jump |
+| Mouse (click the world first) or Q / E | Turn the camera |
+| Scroll | Zoom |
+| R | Restart the stage |
+| J | Show / hide the big join QR code |
+| Enter | Continue after a stage clear / round over |
+
+## The rule grammar
+
+```json
+{
+  "text": "Every jump costs you a part of yourself.",
+  "when": "jump",
+  "target": "runner",
+  "do": { "size": 0.85 },
+  "for": "permanent"
+}
+```
+
+| Field | Values |
+|---|---|
+| `when` | `always`, `jump`, `land`, `standstill:<sec>`, `touch:<color>`, `every:<sec>` |
+| `target` | `runner`, `tiles`, `world` |
+| `do` | `gravity`, `speed`, `jump`, `size` (multipliers; negative gravity flips it) · `wind` (push along +x, negative = other way) · `reverse`, `dark`, `fog`, `invert` (camera upside down) · `kill`, `restart` (sent back to start, not a death) · `becomes: { <color>: solid \| lava \| bouncy \| ice \| ghost \| drift }` |
+| `for` | `"permanent"` or seconds (0.5–30) |
+
+Triggered permanent rules **stack**: "every jump makes you smaller" shrinks you a little more each jump,
+until you die and the stack resets. Rules themselves are never removed.
+
+Colors: `gray`, `red`, `blue`, `green`.
+
+**Contradictions:** when two permanent rules give the same color different behaviours, the newer law
+overrules the older one. The rulebook crosses the old law out and says which rule replaced it, and the
+announcement reads *"RULE 4 OVERRULES RULE 1"*.
+
+**Rejected outright:** any `always` rule that kills or sends the runner home — it would end the game.
+
+When gravity flips, the runner falls up onto the underside of the sky and the camera rolls with it.
+
+The game only ever runs rules that pass `validateRule()` in `js/rules.js`. Nothing written by the
+Arbiter is executed as code.
+
+## The look
+
+A cursed domain, all generated in code (no image files):
+
+- a crimson void with drifting mist, ash and embers, over a churning abyss
+- **the Arbiter's eye** on the horizon — it follows the runner, blinks, and flares whenever a law is written or enforced
+- floating shrine ruins: carved, cracked stone with jagged rock hanging beneath, purple cursed flames on the edges,
+  and a glowing outline in the colony's color
+- a hooded runner with glowing eyes and a talisman — it leans into runs, stretches on jumps, squashes on landing
+- a stone gate with a swirling portal as the exit, and bloom over everything
+
+## The crowd
+
+Everyone who joins is placed in one of three **colonies** — **Amber**, **Violet**, **Teal** — and every
+island on the course belongs to one of them (its outline glows in that colony's color).
+
+| | Points |
+|---|---|
+| Joining | start with **20** |
+| Proposing a law | costs **20** (only charged if the Arbiter accepts it) |
+| The runner dies on your colony's island | **+5** for every member |
+| Your law kills the runner or sends it home | **+15** for you |
+
+**Sealed powers:** if your score doesn't change for **3 rounds**, you can't propose laws until you earn a point.
+
+Phones can pick from the quick picks or build their own law (*when* → *then* → *for how long*). Laws are
+checked on the phone first, then judged by the game's rule engine — the game is always the authority.
+**New game** on the game screen resets everyone's points.
+
+## Structure
+
+```
+laws/
+├── server.py        crowd server: players, colonies, points (Python standard library only)
+├── index.html       game screen
+├── join.html        phone page
+├── style.css
+├── phone.css
+├── vendor/          Three.js + its bloom effect files, qrcode-generator (all MIT)
+└── js/
+    ├── main.js      game loop, input, third-person camera, rounds, HUD
+    ├── world.js     Three.js scene, lights, blocks, how each rule looks
+    ├── fx.js        sky, abyss, the Arbiter's eye, flames, ash, stone texture
+    ├── hero.js      the hooded runner and its animation
+    ├── level.js     3D stage layouts and block behaviour
+    ├── runner.js    movement, gravity, box collisions
+    ├── rules.js     rule grammar, validation, engine
+    ├── presets.js   hand-written test rules
+    ├── ui.js        rulebook panel and manual Arbiter
+    ├── crowd.js     game screen ↔ server: QR, scores, proposals, awards
+    └── phone.js     the phone page
+```
+
+## Inspiration
+
+The rule-adding structure is inspired by the Culling Game arc of *Jujutsu Kaisen*, where players
+spend points to add permanent rules to the game they are trapped in.

@@ -1,0 +1,108 @@
+// ui.js — the side panel: rulebook list and the manual Arbiter (paste/choose a rule, submit).
+
+import { PRESETS } from './presets.js';
+import { summarize } from './rules.js';
+import { COLONIES } from './level.js';
+
+export class UI {
+  constructor({ onSubmit, onClearRules }) {
+    this.list = document.getElementById('rulebook');
+    this.empty = document.getElementById('rulebook-empty');
+    this.select = document.getElementById('preset');
+    this.input = document.getElementById('rule-json');
+    this.status = document.getElementById('status');
+
+    PRESETS.forEach((p, i) => {
+      const opt = document.createElement('option');
+      opt.value = String(i);
+      opt.textContent = p.text;
+      this.select.appendChild(opt);
+    });
+    this.select.addEventListener('change', () => this.loadPreset());
+    this.loadPreset();
+
+    document.getElementById('submit').addEventListener('click', () => {
+      let raw;
+      try {
+        raw = JSON.parse(this.input.value);
+      } catch (e) {
+        this.setStatus('Not valid JSON: ' + e.message, 'bad');
+        return;
+      }
+      const result = onSubmit(raw);
+      if (result.ok) {
+        const over = result.overrules && result.overrules.length
+          ? ` It overrules Rule ${result.overrules.join(', Rule ')}.`
+          : '';
+        this.setStatus(`ACCEPTED as Rule ${result.rule.id}.${over}`, 'good');
+      } else {
+        this.setStatus('REJECTED: ' + result.errors.join(' '), 'bad');
+      }
+    });
+
+    document.getElementById('clear').addEventListener('click', () => {
+      onClearRules();
+      this.setStatus('Rulebook cleared.', 'good');
+    });
+  }
+
+  loadPreset() {
+    const p = PRESETS[Number(this.select.value)] || PRESETS[0];
+    this.input.value = JSON.stringify(p, null, 2);
+  }
+
+  setStatus(msg, kind) {
+    this.status.textContent = msg;
+    this.status.className = kind || '';
+  }
+
+  // overruled: Map(ruleId → { by, colors }) from RuleEngine.overruled()
+  renderRules(rules, overruled = new Map()) {
+    this.list.replaceChildren();
+    this.empty.style.display = rules.length ? 'none' : 'block';
+    for (const r of rules) {
+      const li = document.createElement('li');
+      li.dataset.id = String(r.id);
+
+      const head = document.createElement('div');
+      head.className = 'rule-text';
+      head.textContent = `Rule ${r.id}: ${r.text}`;
+
+      const code = document.createElement('div');
+      code.className = 'rule-code';
+      code.textContent = summarize(r);
+
+      li.append(head, code);
+
+      if (r.author) {
+        const by = document.createElement('div');
+        by.className = 'rule-author';
+        by.textContent = `— proposed by ${r.author.name}`;
+        const c = COLONIES.find((x) => x.id === r.author.colony);
+        if (c) {
+          by.textContent += ` (${c.name})`;
+          by.style.color = c.color;
+        }
+        li.appendChild(by);
+      }
+
+      const over = overruled.get(r.id);
+      if (over) {
+        li.classList.add('overruled');
+        const note = document.createElement('div');
+        note.className = 'rule-note';
+        note.textContent = `Overruled by Rule ${over.by} (${over.colors.join(', ')})`;
+        li.appendChild(note);
+      }
+      this.list.appendChild(li);
+    }
+  }
+
+  flash(id) {
+    const li = this.list.querySelector(`li[data-id="${id}"]`);
+    if (!li) return;
+    li.classList.remove('flash');
+    void li.offsetWidth;              // restart the CSS animation
+    li.classList.add('flash');
+  }
+}

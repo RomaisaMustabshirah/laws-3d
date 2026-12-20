@@ -1,0 +1,158 @@
+// runner.js — the player: movement, gravity, box collisions, contacts. Pure logic, no drawing.
+
+import { behaviourOf, isSolid } from './level.js';
+
+export const PHYS = {
+  gravity: 30,      // units/s²
+  speed: 6.5,       // units/s
+  jump: 12,         // units/s   (≈2.4 units jump height at normal gravity)
+  maxFall: 40,
+  half: [0.3, 0.45, 0.3],   // half-size of the runner's box at size 1
+  accelGround: 14,
+  accelIce: 1.6,
+  accelAir: 6,
+  bounce: 1.25,
+  wind: 9,          // how hard 1 unit of wind pushes (units/s²)
+  killBelow: -30,
+  killAbove: 60,
+};
+
+const EPS = 0.001;
+const AXES = [0, 2, 1];   // x, then z, then y
+
+export class Runner {
+  constructor(level) {
+    this.setLevel(level);
+  }
+
+  setLevel(level) {
+    this.level = level;
+    this.spawn = [level.start[0], level.start[1] + PHYS.half[1] + EPS, level.start[2]];
+    this.respawn();
+  }
+
+  respawn() {
+    this.pos = [...this.spawn];
+    this.vel = [0, 0, 0];
+    this.onGround = true;           // so spawning doesn't count as a "land"
+    this.groundBehaviour = 'solid';
+    this.groundBox = null;
+    this.touching = new Set();
+    this.stillTime = 0;
+    this.heading = Math.PI;         // facing -z
+  }
+
+  half(size) {
+    return PHYS.half.map((h) => h * size);
+  }
+
+  overlaps(box, half, pad = 0) {
+    for (let a = 0; a < 3; a++) {
+      if (this.pos[a] + half[a] + pad <= box.min[a]) return false;
+      if (this.pos[a] - half[a] - pad >= box.max[a]) return false;
+    }
+    return true;
+  }
+
+  // input: { moveX, moveZ } world-space direction (length ≤ 1), jumpPressed
+  update(dt, input, mods) {
+    const events = [];
+    const half = this.half(mods.size);
+
+    // ---- horizontal intent ----
+    let mx = input.moveX || 0;
+    let mz = input.moveZ || 0;
+    if (mods.reverse) { mx = -mx; mz = -mz; }
+    const moving = Math.hypot(mx, mz) > 0.01;
+        if (input.heading !== undefined) this.heading = input.heading;
+    else if (moving) this.heading = Math.atan2(mx, mz);
+
+    let accel = PHYS.accelAir;
+    if (this.onGround) accel = this.groundBehaviour === 'ice' ? PHYS.accelIce : PHYS.accelGround;
+    const k = Math.min(1, accel * dt);
+    this.vel[0] += (mx * PHYS.speed * mods.speed - this.vel[0]) * k;
+    this.vel[2] += (mz * PHYS.speed * mods.speed - this.vel[2]) * k;
+
+    // ---- wind: a steady push along +x (negative wind blows the other way) ----
+    if (mods.wind) this.vel[0] += mods.wind * PHYS.wind * dt;
+
+    // ---- gravity & jump ----
+    const g = -PHYS.gravity * mods.gravity;          // negative = falls down
+    const down = Math.sign(g) || -1;                 // -1 normally, +1 when flipped
+    this.vel[1] += g * dt;
+    const maxFall = PHYS.maxFall * Math.max(1, Math.abs(mods.gravity));
+    this.vel[1] = Math.max(-maxFall, Math.min(maxFall, this.vel[1]));
+
+    if (input.jumpPressed && this.onGround) {
+      this.vel[1] = -down * PHYS.jump * mods.jump;
+      this.onGround = false;
+      events.push({ type: 'jump' });
+    }
+
+    // ---- move & collide, one axis at a time ----
+    const wasGround = this.onGround;
+    this.onGround = false;
+    for (const axis of AXES) {
+      this.pos[axis] += this.vel[axis] * dt;
+      this.collide(axis, half, mods, down);
+    }
+    if (this.onGround && !wasGround) events.push({ type: 'land' });
+
+    // ---- contacts: hazards, exit, color touches ----
+    const touchingNow = new Set();
+    let died = null;
+    let exit = false;
+    for (const box of this.level.boxes) {
+      if (!this.overlaps(box, half, 0.04)) continue;
+      const b = behaviourOf(box, mods);
+      if (b === 'lava') died = died || 'lava';
+      if (b === 'spike') died = died || 'spike';
+      if (b === 'exit') exit = true;
+      if (box.color && b !== 'ghost') touchingNow.add(box.color);
+    }
+    for (const color of touchingNow) {
+      if (!this.touching.has(color)) events.push({ type: 'touch', color });
+    }
+    this.touching = touchingNow;
+
+    if (this.pos[1] < PHYS.killBelow || this.pos[1] > PHYS.killAbove) died = died || 'fell';
+
+    // ---- standing still (for "standstill:N" rules) ----
+    const hSpeed = Math.hypot(this.vel[0], this.vel[2]);
+    if (this.onGround && !moving && hSpeed < 0.3) this.stillTime += dt;
+    else this.stillTime = 0;
+
+    if (died) events.push({ type: 'die', cause: died });
+    else if (exit) events.push({ type: 'exit' });
+    return events;
+  }
+
+  collide(axis, half, mods, down) {
+    const v = this.vel[axis];
+    if (v === 0) return;
+    let hit = null;
+    for (const box of this.level.boxes) {
+      const b = behaviourOf(box, mods);
+      if (!isSolid(b)) continue;
+      if (!this.overlaps(box, half)) continue;
+      if (v > 0 && (hit === null || box.min[axis] < hit.box.min[axis])) hit = { box, b };
+      if (v < 0 && (hit === null || box.max[axis] > hit.box.max[axis])) hit = { box, b };
+    }
+    if (!hit) return;
+
+    if (v > 0) this.pos[axis] = hit.box.min[axis] - half[axis] - EPS;
+    else this.pos[axis] = hit.box.max[axis] + half[axis] + EPS;
+
+    if (axis === 1 && Math.sign(v) === down) {
+      // landed on something (in the direction gravity pulls)
+      if (hit.b === 'bouncy') {
+        this.vel[1] = -down * PHYS.jump * PHYS.bounce;
+        return;
+      }
+      this.onGround = true;
+      this.groundBehaviour = hit.b;
+      this.groundBox = hit.box;
+    }
+    this.vel[axis] = 0;
+  }
+}

@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laws</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="data:," />
+  <!-- lets the bundled bloom effect files find Three.js -->
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+</head>
+<body>
+  <header>
+    <h1>LAWS</h1>
+    <p class="tagline">A world governed by rules its player did not write.</p>
+  </header>
+
+  <main>
+    <section class="stage">
+      <div id="view">
+        <canvas id="game"></canvas>
+
+        <div id="hud">
+          <span id="hud-stage"></span>
+          <span id="hud-zone"></span>
+          <span id="hud-stats"></span>
+        </div>
+
+        <div id="banner">
+          <div id="banner-title"></div>
+          <div id="banner-text"></div>
+        </div>
+
+        <div id="overlay">
+          <div id="overlay-title"></div>
+          <div id="overlay-sub"></div>
+        </div>
+
+        <div id="toast"></div>
+
+        <div id="big-qr">
+          <div id="big-qr-title">Scan to write the laws</div>
+          <div id="big-qr-code"></div>
+          <div id="big-qr-url"></div>
+          <div class="muted">Same Wi-Fi · press J to hide</div>
+        </div>
+      </div>
+      <p class="controls">
+        W / S forward · back · A / D turn · Space jump · the camera follows you · Scroll zoom · R restart · Enter continue · J join code · Q quality
+      </p>
+    </section>
+
+    <aside>
+      <h2>👥 Crowd</h2>
+      <p id="crowd-status" class="bad">Connecting…</p>
+      <div id="crowd-join">
+        <div id="qr"></div>
+        <div>
+          <div class="muted">Phones on the same Wi-Fi join at</div>
+          <a id="join-url" target="_blank" rel="noopener"></a>
+          <div id="colony-scores"></div>
+        </div>
+      </div>
+      <ul id="crowd-feed"></ul>
+      <button id="new-game" class="secondary small-btn">New game (reset points)</button>
+
+      <h2>📜 Rulebook</h2>
+      <p id="rulebook-empty" class="muted">No laws yet. The world is innocent.</p>
+      <ol id="rulebook"></ol>
+
+      <h2>⚖️ Arbiter <span class="muted">(manual mode)</span></h2>
+      <label for="preset">Preset rule</label>
+      <select id="preset"></select>
+      <label for="rule-json">Rule JSON</label>
+      <textarea id="rule-json" rows="10" spellcheck="false"></textarea>
+      <div class="buttons">
+        <button id="submit">Submit rule</button>
+        <button id="clear" class="secondary">Clear rulebook</button>
+      </div>
+      <p id="status"></p>
+    </aside>
+  </main>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
