@@ -5,7 +5,7 @@ Run it from this folder:
     python server.py
 
 It serves the game (http://localhost:8000) and the phone page (http://<your-LAN-IP>:8000/join).
-Phones on the same Wi-Fi join, get placed in a colony, earn points, and spend them to propose laws.
+Phones on the same Wi-Fi join (or anywhere, with  python server.py --online), get placed in a colony, earn points, and spend them to propose laws.
 
 The game page in the browser is the authority: it judges every proposed law with its rule engine
 and tells this server the verdict. This server only keeps players and points and passes messages.
@@ -15,8 +15,11 @@ Only Python's standard library is used — nothing to install.
 import json
 import os
 import queue
+import re
 import secrets
+import shutil
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -53,9 +56,43 @@ race_dirty = False      # the race board changed and should be re-sent
 feed = []               # recent happenings, newest last
 round_no = 0
 clients = []            # list of {"q": Queue, "role": "host"|"phone", "pid": str|None}
+public_url = os.environ.get("LAWS_PUBLIC_URL", "").rstrip("/")   # set by --online, or by hand
 
 
 # ----------------------------------------------------------------- helpers
+def join_base():
+    """Where phones should go: the public tunnel link when online, otherwise this PC on the Wi-Fi."""
+    return public_url or f"http://{lan_ip()}:{PORT}"
+
+
+def start_tunnel():
+    """--online: open a free Cloudflare quick tunnel so phones on any network can join."""
+    global public_url
+    exe = shutil.which("cloudflared")
+    if not exe:
+        print("  --online needs cloudflared. Install it once with:")
+        print("      winget install --id Cloudflare.cloudflared")
+        print("  then close and reopen cmd. Carrying on Wi-Fi only.")
+        return None
+    proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://localhost:{PORT}"],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                            encoding="utf-8", errors="replace")
+    found = threading.Event()
+
+    def read():
+        global public_url
+        for line in proc.stdout:
+            m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+            if m and not public_url:
+                public_url = m.group(0)
+                found.set()
+    threading.Thread(target=read, daemon=True).start()
+    print("  opening the online link...")
+    if not found.wait(30):
+        print("  the tunnel didn't answer in 30 s. Carrying on Wi-Fi only.")
+    return proc
+
+
 def lan_ip():
     """The address phones on the same Wi-Fi can reach. No traffic is actually sent."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -258,7 +295,8 @@ class Handler(SimpleHTTPRequestHandler):
             return super().do_GET()
         if url.path == "/api/info":
             return self.json_out({
-                "joinUrl": f"http://{lan_ip()}:{PORT}/join",
+                "joinUrl": f"{join_base()}/join",
+                "online": bool(public_url),
                 "cost": PROPOSE_COST,
                 "start": START_POINTS,
                 "colonies": COLONIES,
@@ -287,6 +325,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Connection", "keep-alive")
+        self.send_header("X-Accel-Buffering", "no")   # let tunnels pass each event straight through
         self.end_headers()
 
         with lock:
@@ -604,11 +643,14 @@ def main():
     server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     server.daemon_threads = True
     threading.Thread(target=race_loop, daemon=True).start()
-    ip = lan_ip()
     print()
     print("  LAWS crowd server")
+    tunnel = start_tunnel() if "--online" in sys.argv else None
     print(f"  Game screen : http://localhost:{PORT}")
-    print(f"  Phones join : http://{ip}:{PORT}/join   (same Wi-Fi)")
+    if public_url:
+        print(f"  Phones join : {public_url}/join   (any network, any country)")
+    else:
+        print(f"  Phones join : http://{lan_ip()}:{PORT}/join   (same Wi-Fi)")
     print("  Stop        : Ctrl + C")
     print()
     try:
@@ -616,6 +658,8 @@ def main():
     except KeyboardInterrupt:
         print("\n  stopped")
         server.server_close()
+        if tunnel:
+            tunnel.terminate()
         sys.exit(0)
 
 

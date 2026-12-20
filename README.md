@@ -38,6 +38,27 @@ If phones can't connect: set your Wi-Fi to **Private** in Windows, and allow por
 netsh advfirewall firewall add rule name="Laws game" dir=in action=allow protocol=TCP localport=8000 profile=private
 ```
 
+### Playing with people on other networks
+
+Phones on mobile data, other Wi-Fi, or in other cities can join through a free
+[Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
+(no account needed). Install it once:
+
+```bat
+winget install --id Cloudflare.cloudflared
+```
+
+Then start the server with `--online`:
+
+```bat
+python server.py --online
+```
+
+It prints a link like `https://some-random-words.trycloudflare.com/join`, and the QR code on the big screen
+uses it automatically. The link changes each time you start the server. Anyone who has it can join,
+so share it only with your players. Each phone runs its own world, so only laws and scores travel over
+the internet, and slow connections play fine.
+
 `python -m http.server` still runs the game on its own, without the crowd.
 
 Three.js and the QR code library are bundled in `vendor/`, so it works offline.
