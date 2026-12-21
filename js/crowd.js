@@ -62,7 +62,9 @@ export class Crowd {
       this.cost = info.cost;
       this.drawQR();
     } catch (e) {
-      this.setStatus('Offline — start the game with  python server.py  to let phones join.', false);
+      this.setStatus(/\.github\.io$/.test(location.hostname)
+        ? 'Solo mode: write laws yourself in the Arbiter below. Playing with friends needs the game server: see the Laws website.'
+        : 'Offline — start the game with  python server.py  to let phones join.', false);
       return;
     }
 

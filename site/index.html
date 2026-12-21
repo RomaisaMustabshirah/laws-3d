@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Laws: the browser game where players write the rules</title>
+  <meta name="description" content="Laws is a free 3D crowd game for phones and laptops. Run an endless cursed course while everyone playing writes laws that change the world: red is lava, gravity doubles, a wraith hunts the runners. Play solo now or host a game night with friends." />
+  <link rel="canonical" href="https://romaisamustabshirah.github.io/laws-3d/" />
+  <meta name="theme-color" content="#0e0c0a" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+
+  <!-- how the page looks when it's shared (WhatsApp, Discord, X, LinkedIn…) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Laws" />
+  <meta property="og:title" content="Laws: the browser game where players write the rules" />
+  <meta property="og:description" content="Run a cursed course while everyone playing writes laws that change the world. Free, in your browser." />
+  <meta property="og:url" content="https://romaisamustabshirah.github.io/laws-3d/" />
+  <meta property="og:image" content="https://romaisamustabshirah.github.io/laws-3d/img/share.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <!-- Google Search Console: paste your verification tag on the next line when Google gives you one -->
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VideoGame",
+    "name": "Laws",
+    "url": "https://romaisamustabshirah.github.io/laws-3d/",
+    "description": "A free 3D crowd game for phones and laptops. Everyone runs the course while everyone writes laws that change the world for all runners.",
+    "image": "https://romaisamustabshirah.github.io/laws-3d/img/share.jpg",
+    "genre": ["Party game", "Platformer"],
+    "gamePlatform": ["Web browser", "Mobile phone"],
+    "playMode": ["SinglePlayer", "MultiPlayer"],
+    "applicationCategory": "Game",
+    "operatingSystem": "Any",
+    "isAccessibleForFree": true,
+    "author": { "@type": "Person", "name": "Romaisa Mustabshirah", "url": "https://github.com/RomaisaMustabshirah" },
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+  }
+  </script>
+
+  <link rel="stylesheet" href="site.css" />
+</head>
+<body>
+  <a class="skip" href="#play">Skip to play</a>
+
+  <!-- ================================================================ the opening -->
+  <header class="hero">
+    <div class="hero-words">
+      <h1 class="title">Laws</h1>
+      <p class="lede">A browser game where everyone playing writes the rules everyone else has to survive.</p>
+      <p class="sub">You run an endless cursed course on your phone or laptop. Meanwhile the crowd is writing
+        laws: red is lava, gravity doubles, a wraith hunts the runners. Every law changes every runner's world
+        the moment it's accepted.</p>
+      <div class="actions">
+        <a class="stamp" href="play/">Play solo now</a>
+        <a class="plain" href="#friends">Play with friends</a>
+      </div>
+      <p class="fine">Free. No download. Works on phones and laptops.</p>
+    </div>
+
+    <!-- the rulebook: the thing Laws is about -->
+    <figure class="sheet" aria-label="An example rulebook from a game">
+      <figcaption class="sheet-head">Tonight's rulebook</figcaption>
+      <ol class="book">
+        <li><span class="law">Red is lava.</span><span class="by">Noor</span></li>
+        <li class="struck"><span class="law">Green is only a memory.</span><span class="by">Ali</span>
+          <span class="note">overruled by Rule 4</span></li>
+        <li><span class="law">A wraith hunts the runners.</span><span class="by">Hamza</span></li>
+        <li class="blessed"><span class="law">Green is stone again.</span><span class="by">Aiza</span>
+          <span class="note">a blessing</span></li>
+        <li><span class="law">Every 20 seconds, the lights go out.</span><span class="by">Sara</span></li>
+      </ol>
+      <span class="hanko" aria-hidden="true">法</span>
+    </figure>
+  </header>
+
+  <figure class="shot">
+    <img src="img/run.jpg" width="1400" height="647"
+         alt="A runner on a stone island over a red abyss, watched by a giant eye, as the banner announces: Rule 4 has been added by Aiza." />
+    <figcaption>A law lands mid-run. Every runner's world changes at once.</figcaption>
+  </figure>
+
+  <main>
+    <!-- ================================================================ a game night -->
+    <section class="block" aria-labelledby="night">
+      <h2 id="night">How a game night goes</h2>
+      <ol class="steps">
+        <li>
+          <h3>Open the big screen</h3>
+          <p>On a laptop or a TV. It shows the course, the rulebook, the leaderboard and a code to scan.</p>
+        </li>
+        <li>
+          <h3>Everyone enters with a name</h3>
+          <p>Scan the code with a phone, or open the link on a laptop. You get 20 points and a return code that
+            brings your progress back later.</p>
+        </li>
+        <li>
+          <h3>Run, and write laws</h3>
+          <p>Run the course on your own screen. Spend 20 points to write a law. Once the big screen accepts it,
+            it binds every runner, you included.</p>
+        </li>
+        <li>
+          <h3>Most points wins</h3>
+          <p>Clearing a stage pays 10 plus the stage number. A law that kills another runner pays its author 10.
+            A ward that saves someone pays 5.</p>
+        </li>
+      </ol>
+    </section>
+
+    <!-- ================================================================ plain words -->
+    <section class="block split" aria-labelledby="words">
+      <div>
+        <h2 id="words">Write laws the way you'd say them</h2>
+        <p>Type a law in plain English. Before you send it, the game shows how it understood you, so nothing
+          surprising happens.</p>
+        <table class="reads">
+          <thead><tr><th scope="col">You write</th><th scope="col">The game reads</th></tr></thead>
+          <tbody>
+            <tr><td>Every 10 seconds, red turns to lava for 5 seconds.</td><td>every 10 seconds, red becomes lava, for 5 seconds</td></tr>
+            <tr><td>Touching blue sends you home.</td><td>touching blue, the runner is sent home</td></tr>
+            <tr><td>Whoever lingers for four seconds is sent home.</td><td>standing still for 4 seconds, the runner is sent home</td></tr>
+            <tr><td>Left becomes right.</td><td>left and right swap</td></tr>
+            <tr><td>A wraith hunts the runners.</td><td>a Grade 1 Wraith is summoned</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <img class="phone" src="img/phone-words.jpg" width="520" height="840" loading="lazy"
+           alt="The laws page on a phone: the player typed 'Touching blue sends you home' and the game reads it as touching blue, the runner is sent home." />
+    </section>
+
+    <!-- ================================================================ fairness -->
+    <section class="block" aria-labelledby="fair">
+      <h2 id="fair">Deadly, never unplayable</h2>
+      <p class="wide">Laws can be cruel, but no law can end the game. Every island carries golden seal stones that
+        no law can touch. Turn every colour to lava and you can still cross, seal to seal. Laws that nobody could
+        survive are refused before they're written:</p>
+      <ul class="refused">
+        <li><s>Whoever jumps dies.</s> <span>Refused: you can't escape it.</span></li>
+        <li><s>Gravity flips forever.</s> <span>Refused: every island would be out of reach.</span></li>
+        <li><s>Touching anything kills.</s> <span>Refused: there would be nowhere to stand.</span></li>
+      </ul>
+      <p class="wide">Not every law has to hurt. <b>Blessings</b> help everyone: a ward that makes you untouchable
+        for a few seconds at the start of each stage, a banishing that clears the spirits, or a cursed colour
+        turned back into stone. Any law can also be repealed once it has stood for 90 seconds: 10 points for your
+        own, 30 for anyone else's.</p>
+    </section>
+
+    <!-- ================================================================ play -->
+    <section class="block play" id="play" aria-labelledby="playnow">
+      <h2 id="playnow">Play</h2>
+      <div class="ways">
+        <div class="way">
+          <h3>Alone, right now</h3>
+          <p>Run the course and write the laws yourself, in the Arbiter beside the game. Keyboard: W and S to move,
+            A and D to turn, Space to jump.</p>
+          <a class="stamp" href="play/">Play solo now</a>
+        </div>
+        <div class="way" id="friends">
+          <h3>With friends</h3>
+          <p data-friends-ready hidden>Open the big screen, then send everyone the join link.</p>
+          <a class="stamp" data-friends-ready hidden href="#">Join a game</a>
+          <div data-friends-later>
+            <p>Playing together needs the game server. Run it from your laptop: everyone on your Wi-Fi scans the
+              code, and with one extra word anyone, anywhere, can join.</p>
+            <p><a href="https://github.com/RomaisaMustabshirah/laws-3d#run-it">How to host a game night</a></p>
+          </div>
+        </div>
+      </div>
+      <figure class="shot small">
+        <img src="img/world.jpg" width="942" height="528" loading="lazy"
+             alt="The big screen: a lava-red island glows ahead of the runner under the giant eye." />
+      </figure>
+    </section>
+  </main>
+
+  <footer>
+    <p>Made by <a href="https://github.com/RomaisaMustabshirah">Romaisa Mustabshirah</a>.
+      <a href="https://github.com/RomaisaMustabshirah/laws-3d">The code is on GitHub.</a></p>
+    <p>Inspired by the Culling Game of <i>Jujutsu Kaisen</i> by Gege Akutami. Laws is an unofficial fan
+      project and isn't affiliated with the series or its publishers.</p>
+    <p>Built with Three.js. Lettering in Yuji Syuku and Shippori Mincho.</p>
+  </footer>
+
+  <script>
+    // When the game server is online, put its address here, e.g. 'https://laws.onrender.com'.
+    // The "With friends" button then links straight to it.
+    const FRIENDS_SERVER = '';
+    if (FRIENDS_SERVER) {
+      for (const el of document.querySelectorAll('[data-friends-ready]')) el.hidden = false;
+      for (const el of document.querySelectorAll('[data-friends-later]')) el.hidden = true;
+      const join = document.querySelector('a[data-friends-ready]');
+      join.href = FRIENDS_SERVER.replace(/\/$/, '') + '/join';
+    }
+  </script>
+</body>
+</html>

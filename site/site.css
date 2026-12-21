@@ -1,0 +1,187 @@
+/* The Laws website. The same ink, paper and seal as the game. */
+
+@font-face { font-family: "Yuji Syuku"; src: url("play/vendor/fonts/yuji-syuku-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Yuji Syuku"; src: url("play/vendor/fonts/yuji-syuku-ho.woff2") format("woff2"); unicode-range: U+6CD5; font-display: block; }
+@font-face { font-family: "Shippori Mincho"; src: url("play/vendor/fonts/shippori-mincho-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Shippori Mincho"; src: url("play/vendor/fonts/shippori-mincho-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Shippori Mincho"; src: url("play/vendor/fonts/shippori-mincho-latin-800-normal.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+
+:root {
+  --ink: #0e0c0a;
+  --ink-2: #1a1613;
+  --paper: #ebe3d1;
+  --paper-ink: #1c1814;
+  --paper-faint: #7d7163;
+  --vermilion: #c63a24;
+  --gold: #d9b56a;
+  --text: #e6decb;
+  --ash: #968b7c;
+  --rule: #2e2823;
+  --measure: 62ch;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+body {
+  margin: 0;
+  background: var(--ink);
+  color: var(--text);
+  font-family: "Shippori Mincho", Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { color: #fff; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 16px; top: 16px; z-index: 10; background: var(--paper); color: var(--paper-ink); padding: 8px 12px; }
+
+h1, h2, h3 { font-weight: 400; margin: 0; }
+h2 { font-family: "Yuji Syuku", "Shippori Mincho", serif; font-size: clamp(30px, 4vw, 44px); line-height: 1.15; margin-bottom: 22px; }
+h3 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+p { margin: 0 0 14px; max-width: var(--measure); }
+
+/* ---------------------------------------------------------------- the opening */
+.hero {
+  max-width: 1160px; margin: 0 auto;
+  padding: clamp(40px, 8vw, 96px) clamp(20px, 5vw, 48px) 48px;
+  display: grid; grid-template-columns: 1.05fr 0.95fr; gap: clamp(32px, 6vw, 80px); align-items: center;
+}
+.title {
+  font-family: "Yuji Syuku", "Shippori Mincho", serif;
+  font-size: clamp(96px, 16vw, 200px); line-height: 0.9; letter-spacing: -0.01em;
+  color: var(--paper); margin: 0 0 22px;
+}
+.lede { font-size: clamp(22px, 2.4vw, 28px); line-height: 1.35; color: var(--paper); max-width: 22em; margin-bottom: 16px; }
+.sub { color: var(--ash); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; margin: 28px 0 12px; }
+.fine { color: var(--ash); font-size: 15px; }
+
+/* the seal button */
+.stamp {
+  display: inline-block; padding: 14px 26px;
+  background: var(--vermilion); color: var(--paper); text-decoration: none;
+  font-weight: 800; font-size: 17px; letter-spacing: 0.06em;
+  border-radius: 2px;
+  box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--vermilion);
+  transition: transform 0.08s;
+}
+.stamp:hover { color: #fff; }
+.stamp:active { transform: scale(0.97) rotate(-0.6deg); }
+.plain { font-size: 17px; }
+
+/* the rulebook sheet */
+.sheet {
+  position: relative; margin: 0;
+  background: var(--paper); color: var(--paper-ink);
+  padding: 26px 28px 34px;
+  transform: rotate(1.2deg);
+  box-shadow: 0 30px 60px -28px rgba(0, 0, 0, 0.95);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), 92% 100%, 78% calc(100% - 5px), 63% 100%, 47% calc(100% - 6px),
+                     31% 100%, 17% calc(100% - 4px), 6% 100%, 0 calc(100% - 5px));
+}
+.sheet-head { padding-right: 80px; font-size: 15px; color: var(--paper-faint); padding-bottom: 10px; border-bottom: 1px solid #cdc2ab; margin-bottom: 6px; }
+.book { list-style: none; counter-reset: law; margin: 0; padding: 0; }
+.book li {
+  counter-increment: law; position: relative;
+  display: grid; grid-template-columns: 1fr auto; column-gap: 12px; align-items: baseline;
+  padding: 11px 0 11px 34px; border-bottom: 1px dotted #b9ad95;
+  animation: stamped 0.5s ease-out both;
+}
+.book li::before { content: counter(law) "."; position: absolute; left: 0; color: var(--vermilion); font-weight: 800; }
+.book .law { font-family: "Yuji Syuku", "Shippori Mincho", serif; font-size: 20px; line-height: 1.3; }
+.book .by { font-size: 14px; color: var(--paper-faint); }
+.book .note { grid-column: 1 / -1; font-size: 13px; color: var(--paper-faint); }
+.book li.struck .law { text-decoration: line-through; text-decoration-color: var(--vermilion); text-decoration-thickness: 2px; color: #8a7e6e; }
+.book li.blessed { box-shadow: inset 3px 0 0 var(--gold); padding-left: 44px; }
+.book li.blessed::before { left: 12px; }
+.book li.blessed .note { color: #9a7a2e; }
+.book li:nth-child(1) { animation-delay: 0.15s; }
+.book li:nth-child(2) { animation-delay: 0.45s; }
+.book li:nth-child(3) { animation-delay: 0.75s; }
+.book li:nth-child(4) { animation-delay: 1.05s; }
+.book li:nth-child(5) { animation-delay: 1.35s; }
+@keyframes stamped { from { opacity: 0; transform: translateY(-4px) scale(1.02); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .book li { animation: none; } }
+
+.hanko {
+  position: absolute; right: 22px; top: 12px;
+  width: 62px; height: 62px; display: grid; place-items: center;
+  font-family: "Yuji Syuku", serif; font-size: 42px; line-height: 1; color: var(--vermilion);
+  border: 3px solid var(--vermilion); border-radius: 5px;
+  transform: rotate(-9deg); opacity: 0.85;
+}
+
+/* screenshots */
+.shot { margin: 0 auto; max-width: 1240px; padding: 0 clamp(20px, 5vw, 48px); }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
+.shot figcaption { color: var(--ash); font-size: 15px; margin-top: 10px; }
+.shot.small { max-width: none; padding: 0; margin: 40px 0 0; }
+
+/* ---------------------------------------------------------------- sections */
+main { max-width: 1160px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 48px); }
+.block { padding: clamp(56px, 9vw, 104px) 0 0; }
+.wide { max-width: 68ch; }
+
+/* a game night: a real sequence, so numbered */
+.steps { list-style: none; counter-reset: step; margin: 0; padding: 0;
+         display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+.steps li { counter-increment: step; border-top: 2px solid var(--vermilion); padding-top: 14px; }
+.steps li::before { content: counter(step); display: block; font-weight: 800; color: var(--vermilion); font-size: 15px; margin-bottom: 4px; }
+.steps p { color: var(--ash); font-size: 16px; }
+
+/* plain words */
+.split { display: grid; grid-template-columns: 1fr 300px; gap: clamp(28px, 5vw, 64px); align-items: start; }
+.reads { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 16px; }
+.reads th { text-align: left; font-weight: 400; color: var(--ash); font-size: 14px; padding: 0 12px 8px 0; border-bottom: 1px solid var(--rule); }
+.reads td { padding: 12px 12px 12px 0; border-bottom: 1px dotted var(--rule); vertical-align: top; }
+.reads td:first-child { font-size: 17px; color: var(--paper); width: 52%; }
+.reads td:last-child { color: #a9c48f; }
+.phone { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 18px; }
+
+/* fairness */
+.refused { list-style: none; padding: 0; margin: 6px 0 24px; }
+.refused li { padding: 8px 0; border-bottom: 1px dotted var(--rule); max-width: 68ch; }
+.refused s { font-size: 18px; color: var(--paper);
+             text-decoration-color: var(--vermilion); text-decoration-thickness: 2px; margin-right: 10px; }
+.refused span { color: var(--ash); font-size: 15px; }
+
+/* play */
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-top: 1px solid var(--rule); }
+.way { padding: 26px 32px 30px 0; }
+.way + .way { padding-left: 32px; border-left: 1px solid var(--rule); }
+.way p { color: var(--ash); font-size: 16px; }
+.way .stamp { margin-top: 6px; }
+
+footer {
+  max-width: 1160px; margin: clamp(64px, 10vw, 120px) auto 0;
+  padding: 28px clamp(20px, 5vw, 48px) 48px; border-top: 1px solid var(--rule);
+  color: var(--ash); font-size: 15px;
+}
+footer p { max-width: 80ch; }
+
+/* ---------------------------------------------------------------- smaller screens */
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; padding-top: 40px; }
+  .sheet { transform: none; max-width: 560px; }
+  .steps { grid-template-columns: 1fr 1fr; }
+  .split { grid-template-columns: 1fr; }
+  .phone { max-width: 300px; }
+}
+@media (max-width: 600px) {
+  body { font-size: 17px; }
+  .steps { grid-template-columns: 1fr; }
+  .ways { grid-template-columns: 1fr; }
+  .way, .way + .way { padding: 22px 0; border-left: none; }
+  .way + .way { border-top: 1px solid var(--rule); }
+  .reads td:first-child { width: 50%; font-size: 16px; }
+  .sheet { padding: 20px 18px 30px; }
+  .book .law { font-size: 18px; }
+  .hanko { width: 50px; height: 50px; font-size: 34px; }
+}

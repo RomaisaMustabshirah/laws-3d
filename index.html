@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Laws</title>
+  <title>Laws: play solo or host a game night</title>
+  <meta name="description" content="Play Laws in your browser: run the cursed course and write the laws that change the world." />
   <link rel="stylesheet" href="style.css" />
   <link rel="icon" href="data:," />
   <!-- lets the bundled bloom effect files find Three.js -->
@@ -74,7 +75,14 @@
       <p id="rulebook-empty" class="muted">No laws yet. The world is innocent.</p>
       <ol id="rulebook"></ol>
 
-      <h2>⚖️ Arbiter <span class="muted">(manual mode)</span></h2>
+      <h2>⚖️ Arbiter <span class="muted">(write a law yourself)</span></h2>
+      <label for="arb-words">In your own words</label>
+      <input id="arb-words" maxlength="100" placeholder="e.g. Every 10 seconds, red turns to lava for 5 seconds." />
+      <p id="arb-read" class="muted arb-read"></p>
+      <button id="arb-submit">Write this law</button>
+
+      <details class="arb-advanced">
+      <summary>Presets and raw rules</summary>
       <label for="preset">Preset rule</label>
       <select id="preset"></select>
       <label for="rule-json">Rule JSON</label>
@@ -83,6 +91,7 @@
         <button id="submit">Submit rule</button>
         <button id="clear" class="secondary">Clear rulebook</button>
       </div>
+      </details>
       <p id="status"></p>
     </aside>
   </main>

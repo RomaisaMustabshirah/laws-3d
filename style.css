@@ -432,3 +432,10 @@ button:hover { filter: brightness(1.1); }
 #zoom button:active { background: rgba(198, 58, 36, 0.7); }
 body[data-mode="host"] #zoom { opacity: 0.55; }
 body[data-mode="host"] #zoom:hover { opacity: 1; }
+
+/* the Arbiter: writing a law in plain words */
+#arb-words { width: 100%; }
+.arb-read { min-height: 1.3em; margin: 6px 0 0; font-size: 12px; line-height: 1.4; }
+#arb-submit { margin-top: 8px; }
+.arb-advanced { margin-top: 14px; }
+.arb-advanced summary { cursor: pointer; color: var(--muted, #9a9088); font-size: 12px; }

@@ -274,6 +274,21 @@ colony) is saved to `saves/players.json` every few seconds and when the server s
 
 Email accounts are planned for when Laws is hosted online; the field is on the gate, marked *coming soon*.
 
+## The website
+
+`site/` is the public front page, published with GitHub Pages at
+**https://romaisamustabshirah.github.io/laws-3d/** by `.github/workflows/pages.yml` on every push to `main`.
+The workflow also copies the game to `/play/`, where it runs solo with no server: you write the laws
+yourself in the Arbiter, in plain words.
+
+- **Turn it on once:** on GitHub, the repository's **Settings → Pages → Build and deployment → Source:
+  GitHub Actions**. The repository has to be public on a free account.
+- **Play with friends button:** when the game server is online (e.g. on Render), put its address in
+  `FRIENDS_SERVER` near the bottom of `site/index.html`.
+- **Google:** add the site in [Google Search Console](https://search.google.com/search-console)
+  (URL prefix: the address above), paste its verification tag where `site/index.html` marks the spot,
+  push, verify, then submit `sitemap.xml`.
+
 ## Structure
 
 ```

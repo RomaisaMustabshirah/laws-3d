@@ -1,7 +1,8 @@
 // ui.js — the side panel: rulebook list and the manual Arbiter (paste/choose a rule, submit).
 
 import { PRESETS } from './presets.js';
-import { summarize, LAW_LOCK_SECONDS, isBlessing } from './rules.js';
+import { summarize, LAW_LOCK_SECONDS, isBlessing, validateRule } from './rules.js';
+import { readLaw } from './words.js';
 import { COLONIES } from './level.js';
 
 export class UI {
@@ -25,6 +26,29 @@ export class UI {
     this.select.addEventListener('change', () => this.loadPreset());
     this.loadPreset();
 
+    // writing a law in plain words, like the phones do
+    const words = document.getElementById('arb-words');
+    const reading = document.getElementById('arb-read');
+    const showReading = () => {
+      const text = words.value.trim();
+      if (!text) { reading.textContent = 'Type a law; the game shows how it reads it.'; reading.className = 'muted arb-read'; return; }
+      const read = readLaw(text);
+      if (!read.rule) { reading.textContent = read.hint; reading.className = 'bad arb-read'; return; }
+      const check = validateRule(read.rule);
+      reading.textContent = 'Reads as: ' + read.understood.join(' → ') + (check.ok ? '' : `. ${check.errors[0]}`);
+      reading.className = (check.ok ? 'good' : 'bad') + ' arb-read';
+    };
+    words.addEventListener('input', showReading);
+    showReading();
+    const submitWords = () => {
+      const read = readLaw(words.value);
+      if (!read.rule) { this.setStatus(words.value.trim() ? read.hint : 'Write a law first.', 'bad'); return; }
+      this.submit(onSubmit, read.rule);
+      if (this.status.className === 'good') { words.value = ''; showReading(); }
+    };
+    document.getElementById('arb-submit').addEventListener('click', submitWords);
+    words.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitWords(); });
+
     document.getElementById('submit').addEventListener('click', () => {
       let raw;
       try {
@@ -33,6 +57,17 @@ export class UI {
         this.setStatus('Not valid JSON: ' + e.message, 'bad');
         return;
       }
+      this.submit(onSubmit, raw);
+    });
+
+    document.getElementById('clear').addEventListener('click', () => {
+      onClearRules();
+      this.setStatus('Rulebook cleared.', 'good');
+    });
+  }
+
+  submit(onSubmit, raw) {
+    {
       const result = onSubmit(raw);
       if (result.ok) {
         const over = result.overrules && result.overrules.length
@@ -42,12 +77,7 @@ export class UI {
       } else {
         this.setStatus('REJECTED: ' + result.errors.join(' '), 'bad');
       }
-    });
-
-    document.getElementById('clear').addEventListener('click', () => {
-      onClearRules();
-      this.setStatus('Rulebook cleared.', 'good');
-    });
+    }
   }
 
   loadPreset() {
