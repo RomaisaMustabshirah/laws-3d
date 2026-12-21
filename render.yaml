@@ -1,0 +1,13 @@
+# Render blueprint: runs the Laws server online at a fixed address (https://<name>.onrender.com).
+# server.py uses only Python's standard library, so there is nothing to install.
+services:
+  - type: web
+    name: laws
+    runtime: python
+    plan: free
+    buildCommand: echo "nothing to install"
+    startCommand: python server.py
+    envVars:
+      # the big screen's password: open https://<name>.onrender.com/?host=<this>
+      - key: LAWS_HOST_KEY
+        sync: false

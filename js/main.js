@@ -8,7 +8,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { buildLevel, updateDrift, COLONIES } from './level.js';
 import { Runner, PHYS } from './runner.js';
-import { RuleEngine, spiritTitle, validateRule } from './rules.js';
+import { RuleEngine, spiritTitle, validateRule, LAW_LOCK_SECONDS } from './rules.js';
 import { World } from './world.js';
 import { UI } from './ui.js';
 import { Crowd } from './crowd.js';
@@ -148,6 +148,40 @@ function removeRule(id, by = null) {
   return { ok: true };
 }
 
+// The big screen was refreshed: the server still had the rulebook, so bring every law back
+// as it was (same numbers, same authors, same repeal locks), without a banner for each.
+function restoreRules(list) {
+  if (engine.rules.length) return;                  // already have laws: nothing was lost
+  for (const r of [...list].sort((a, b) => a.id - b.id)) {
+    const res = engine.add({ text: r.text, when: r.when, target: r.target, do: r.do, for: r.for }, r.author, r.id);
+    if (!res.ok) continue;
+    res.rule.addedAt = Date.now() - (LAW_LOCK_SECONDS - (r.lockLeft || 0)) * 1000;
+    if (res.rule.trig.type === 'always' && res.rule.do.spawn) {
+      enemies.spawn(res.rule.do.spawn, res.rule, state.level, state.runner, null, true);
+    }
+  }
+  const over = engine.overruled();
+  if (ui) ui.renderRules(engine.rules, over);
+  if (crowd) crowd.pushRulebook(engine.rules, over);
+  if (engine.rules.length) showBanner('THE RULEBOOK IS RESTORED', `${engine.rules.length} law${engine.rules.length > 1 ? 's' : ''} still stand.`);
+}
+
+// A player left the game: their laws leave with them (locks don't matter), so new players
+// aren't stuck under laws nobody is around to answer for.
+function liftLawsOf(pid, name) {
+  const theirs = engine.rules.filter((r) => r.author && r.author.pid === pid);
+  if (!theirs.length) return;
+  for (const rule of theirs) {
+    engine.remove(rule.id);
+    enemies.dismiss(rule);
+  }
+  const over = engine.overruled();
+  if (ui) ui.renderRules(engine.rules, over);
+  if (crowd) crowd.pushRulebook(engine.rules, over);
+  showBanner(`${name.toUpperCase()} HAS LEFT THE CULLING`,
+    `Their law${theirs.length > 1 ? 's are' : ' is'} lifted: Rule ${theirs.map((r) => r.id).join(', ')}.`);
+}
+
 function clearAllRules() {
   engine.clear();
   enemies.reset(state.level, engine.rules, state.runner);
@@ -175,6 +209,8 @@ const crowd = HOST ? new Crowd({
   },
   onRepeal: (id, by) => removeRule(id, by),
   onNewGame: () => clearAllRules(),        // a new game really does forget every law
+  onRestore: (rules) => restoreRules(rules),
+  onLift: (pid, name) => liftLawsOf(pid, name),
 }) : null;
 
 // ---------------------------------------------------------------- player mode: the shared laws
@@ -306,6 +342,8 @@ window.addEventListener('keydown', (e) => {
     else pauser.toggle();
     return;
   }
+  if (k === '=' || k === '+') { setZoom(cam.dist / 1.25); return; }
+  if (k === '-' || k === '_') { setZoom(cam.dist * 1.25); return; }
   if (!HOST && k === 'l') {
     pauser.openLaws();
     return;
@@ -355,10 +393,65 @@ function readInput(dt) {
   };
 }
 
+// ---------------------------------------------------------------- zoom
+// Mouse wheel or + / − keys on a laptop; pinch with two fingers or the + / − buttons on a phone.
+// The camera distance is remembered on this device.
+const ZOOM_MIN = 3.5;
+const ZOOM_MAX = 20;
+function setZoom(dist) {
+  cam.dist = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, dist));
+  try { localStorage.setItem('laws-zoom', cam.dist.toFixed(2)); } catch (e) { /* private mode */ }
+}
+try {
+  const saved = Number(localStorage.getItem('laws-zoom'));
+  if (saved) cam.dist = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, saved));
+} catch (e) { /* private mode */ }
+
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  cam.dist = Math.max(4, Math.min(16, cam.dist + e.deltaY * 0.01));
+  setZoom(cam.dist * Math.exp(e.deltaY * 0.0015));
 }, { passive: false });
+
+// two fingers on the screen (not on the jump button) pinch the camera in and out
+const pinch = { pointers: new Map(), startGap: 0, startDist: 0, on: false };
+function pinchGap() {
+  const [a, b] = [...pinch.pointers.values()];
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+view.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch' || e.target.closest('.jump-btn, button, iframe, #laws-drawer, #pause')) return;
+  pinch.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch.pointers.size === 2) {
+    pinch.on = true;
+    pinch.startGap = pinchGap();
+    pinch.startDist = cam.dist;
+    if (touch) { touch.reset(); touch.pinching = true; }
+  }
+}, true);
+view.addEventListener('pointermove', (e) => {
+  if (!pinch.pointers.has(e.pointerId)) return;
+  pinch.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch.on && pinch.pointers.size === 2 && pinch.startGap > 10) {
+    setZoom(pinch.startDist * (pinch.startGap / Math.max(10, pinchGap())));   // fingers apart = closer
+  }
+}, true);
+const pinchEnd = (e) => {
+  pinch.pointers.delete(e.pointerId);
+  if (pinch.pointers.size < 2 && pinch.on) {
+    pinch.on = false;
+    if (touch) touch.pinching = false;
+  }
+};
+view.addEventListener('pointerup', pinchEnd, true);
+view.addEventListener('pointercancel', pinchEnd, true);
+
+// + / − buttons
+const zoomBox = document.createElement('div');
+zoomBox.id = 'zoom';
+zoomBox.innerHTML = '<button id="zoom-in" aria-label="Zoom in">+</button><button id="zoom-out" aria-label="Zoom out">−</button>';
+view.appendChild(zoomBox);
+document.getElementById('zoom-in').addEventListener('click', () => setZoom(cam.dist / 1.25));
+document.getElementById('zoom-out').addEventListener('click', () => setZoom(cam.dist * 1.25));
 
 
 // ---------------------------------------------------------------- pause (player mode)

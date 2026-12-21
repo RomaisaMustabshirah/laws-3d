@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#08090e" />
   <title>Laws — join</title>
   <link rel="stylesheet" href="phone.css" />
@@ -89,7 +89,6 @@
       <p>Your return code. Keep it: with your name, it brings back your points and stage on another phone or a new link.</p>
       <button id="code-note-ok" class="textlink">Kept it</button>
     </div>
-    <div id="sealed" class="banner bad hidden">Your powers are sealed. Earn a point to break the seal.</div>
     <div id="toast" class="banner hidden"></div>
 
     <a id="run-btn" class="run-btn" href="/play">Enter the Culling</a>
@@ -100,13 +99,20 @@
 
     <h2>Propose a law <small id="cost"></small></h2>
 
-    <details open>
+    <details id="words" open>
+      <summary>In your own words</summary>
+      <textarea id="w-text" rows="2" maxlength="100"
+                placeholder="e.g. Every 10 seconds, red turns to lava for 5 seconds."></textarea>
+      <p id="w-read" class="w-read"></p>
+    </details>
+
+    <details>
       <summary>Quick picks</summary>
       <div id="picks"></div>
     </details>
 
-    <details id="builder" open>
-      <summary>Write your own</summary>
+    <details id="builder">
+      <summary>Build it step by step</summary>
 
       <label for="b-text">The law, as it will be announced</label>
       <input id="b-text" maxlength="100" placeholder="Whoever jumps grows heavier." />
@@ -187,7 +193,7 @@
       for a few seconds (2.5 seconds into every stage), a banishing that clears the spirits,
       or a cursed color turned back into plain ground.
       When your ward saves another runner, you earn 5 points.</p>
-    <p class="hint">Any law can be repealed once it has stood for 90 seconds: 10 points for your own, 30 for anyone else's — plus 5 for every runner it has killed.</p>
+    <p class="hint">Any law can be repealed once it has stood for 90 seconds: 10 points for your own, 30 for anyone else's.</p>
     <ol id="rules"></ol>
 
     <h2>Colonies</h2>

@@ -3,12 +3,14 @@
 import { PRESETS } from './presets.js';
 import { validateRule, isBlessing } from './rules.js';
 import { openLive } from './live.js';
+import { readLaw } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 
 let me = null;
 let info = { cost: 20, colonies: [] };
 let chosenPick = null;      // index into PRESETS, or null when using the builder
+let mode = 'words';         // which way the law is being written: 'words' | 'pick' | 'builder'
 let toastTimer = null;
 let events = null;
 
@@ -169,9 +171,8 @@ function renderMe() {
   $('me-colony').textContent = `${c.name} colony`;
   $('me-code').textContent = me.code ? `return code ${me.code}` : '';
   $('me-points').textContent = me.points;
-  $('sealed').classList.toggle('hidden', !me.frozen);
   $('cost').textContent = `(costs ${info.cost} points)`;
-  const can = !me.frozen && !me.pending && me.points >= info.cost;
+  const can = !me.pending && me.points >= info.cost;
   $('propose-btn').disabled = !can;
   $('propose-btn').textContent = me.pending ? 'The Arbiter is judging…' : 'Submit to the Arbiter';
 }
@@ -211,7 +212,7 @@ function renderRules(rules) {
     x.className = 'rule-x';
     x.dataset.unlock = String(now + (r.lockLeft || 0) * 1000);
     x.dataset.cost = String(r.repealCost || 0);
-    x.title = r.mine ? 'Repeal your own law' : 'Pay to repeal this law (dearer for every runner it has killed)';
+    x.title = r.mine ? 'Repeal your own law' : 'Pay to repeal this law';
     x.addEventListener('click', () => {
       if (confirm(`Repeal Rule ${r.id} for ${r.repealCost} points?`)) repeal(r.id);
     });
@@ -316,6 +317,7 @@ function renderPicks() {
     b.textContent = p.text;
     b.addEventListener('click', () => {
       chosenPick = chosenPick === i ? null : i;
+      mode = chosenPick !== null ? 'pick' : 'words';
       [...box.children].forEach((el, j) => el.classList.toggle('chosen', j === chosenPick));
       updatePreview();
     });
@@ -368,13 +370,41 @@ function buildRule() {
 }
 
 function currentRule() {
-  return chosenPick !== null ? { ...PRESETS[chosenPick] } : buildRule();
+  if (mode === 'pick' && chosenPick !== null) return { ...PRESETS[chosenPick] };
+  if (mode === 'words') return readLaw($('w-text').value).rule;
+  return buildRule();
+}
+
+// how the game read the words, shown under the box
+function updateWordsReading() {
+  const el = $('w-read');
+  const text = $('w-text').value.trim();
+  if (!text) {
+    el.textContent = 'Write it however you like. The game will show how it reads it before you submit.';
+    el.className = 'w-read';
+    return;
+  }
+  const read = readLaw(text);
+  if (!read.rule) {
+    el.textContent = read.hint;
+    el.className = 'w-read bad';
+    return;
+  }
+  const check = validateRule(read.rule);
+  const parts = [...read.understood];
+  if (check.ok && check.rule.for === 'permanent' && read.rule.for !== 'permanent' && !read.rule.do.ward) {
+    parts[parts.length - 1] = 'forever (a law with no "when" can\'t time out: add "every 10 seconds" or "when you jump" to make it come and go)';
+  }
+  el.textContent = 'The game reads this as: ' + parts.join(' → ') + (check.ok ? '' : `. ${check.errors[0]}`);
+  el.className = check.ok ? 'w-read good' : 'w-read bad';
 }
 
 function updatePreview() {
+  $('words').style.opacity = mode === 'words' ? 1 : 0.5;
+  $('builder').style.opacity = mode === 'builder' ? 1 : 0.5;
+  updateWordsReading();
   const rule = currentRule();
-  $('builder').style.opacity = chosenPick !== null ? 0.45 : 1;
-  $('preview').textContent = JSON.stringify(rule, null, 1);
+  $('preview').textContent = rule ? JSON.stringify(rule, null, 1) : '';
 }
 
 // effect choice → sensible default value
@@ -389,15 +419,33 @@ for (const id of ['b-text', 'b-when', 'b-when-sec', 'b-when-color', 'b-effect', 
       chosenPick = null;
       [...$('picks').children].forEach((el) => el.classList.remove('chosen'));
     }
+    mode = 'builder';
     syncBuilder();
     updatePreview();
   });
 }
 
+$('w-text').addEventListener('input', () => {
+  if (chosenPick !== null) {
+    chosenPick = null;
+    [...$('picks').children].forEach((el) => el.classList.remove('chosen'));
+  }
+  mode = 'words';
+  updatePreview();
+});
+$('w-text').addEventListener('focus', () => {
+  if (mode !== 'words' && $('w-text').value.trim()) { mode = 'words'; chosenPick = null; updatePreview(); }
+});
+
 // ---------------------------------------------------------------- propose
 async function propose() {
   const s = $('propose-status');
   const rule = currentRule();
+  if (!rule) {
+    s.textContent = $('w-text').value.trim() ? 'The game can\'t read a law in those words yet: see the hint above.' : 'Write a law first, or pick one.';
+    s.className = 'status bad';
+    return;
+  }
   if (!rule.text) {
     s.textContent = 'Write how your law will be announced.';
     s.className = 'status bad';

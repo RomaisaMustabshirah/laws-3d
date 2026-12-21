@@ -43,7 +43,7 @@ export class TouchControls {
   }
 
   start(e) {
-    if (this.stickId !== null) return;
+    if (this.stickId !== null || this.pinching) return;
     e.preventDefault();
     this.stickId = e.pointerId;
     this.origin = [e.clientX, e.clientY];
@@ -54,7 +54,7 @@ export class TouchControls {
   }
 
   move(e) {
-    if (e.pointerId !== this.stickId) return;
+    if (e.pointerId !== this.stickId || this.pinching) return;
     let dx = e.clientX - this.origin[0];
     let dy = e.clientY - this.origin[1];
     const len = Math.hypot(dx, dy);

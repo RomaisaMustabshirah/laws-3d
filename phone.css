@@ -344,3 +344,34 @@ body.embedded .run-btn, body.embedded .run-btn + .hint { display: none; }
   border: 1px solid #d9b56a; color: #d9b56a; border-radius: 2px;
   font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; vertical-align: 2px;
 }
+
+/* writing a law in your own words */
+textarea {
+  width: 100%; margin-top: 8px; resize: vertical;
+  background: transparent; color: var(--text);
+  border: none; border-bottom: 1px solid #4a423b; border-radius: 0;
+  padding: 8px 2px; font-family: "Yuji Syuku", "Shippori Mincho", serif; font-size: 19px; line-height: 1.4;
+}
+textarea:focus { outline: none; border-bottom-color: var(--accent); }
+textarea::placeholder { color: #6c6357; font-family: "Shippori Mincho", serif; font-size: 14px; }
+.w-read { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.w-read.good { color: var(--good); }
+.w-read.bad { color: var(--bad); }
+
+/* a phone held sideways: title on the left, the sheet on the right, so Enter is on screen */
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 600px) and (max-width: 859px) {
+  .gate {
+    max-width: none; display: grid; grid-template-columns: 0.8fr 1.2fr; column-gap: 28px; align-items: start;
+    padding: max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 16px max(30px, env(safe-area-inset-left));
+  }
+  .gate-head { grid-column: 1; grid-row: 1 / span 2; padding-right: 0; margin: 0; position: sticky; top: 16px;
+               display: flex; flex-direction: column; align-items: flex-start; }
+  .gate-head .hanko { order: 3; }
+  .gate-title { font-size: 64px; }
+  .gate-line { font-size: 14px; }
+  .hanko { position: static; display: grid; margin-top: 14px; width: 56px; height: 56px; font-size: 38px; }
+  .gate .sheet { grid-column: 2; grid-row: 1; margin: 0; padding: 14px 16px 22px; }
+  .clauses li { margin-bottom: 10px; }
+  .vows, .clause-text { font-size: 13px; }
+  .gate-credit { grid-column: 1 / -1; margin-top: 12px; }
+}

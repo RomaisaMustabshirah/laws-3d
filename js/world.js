@@ -568,6 +568,11 @@ export class World {
     this.composer.setSize(w, h);
     this.bloom.resolution.set(w / 2, h / 2);
     this.camera.aspect = w / h;
+    // a phone held upright: widen the view so the sides of the course aren't cut off
+    // (keep at least 60° across, up to 90° top to bottom)
+    const across = 60 * Math.PI / 180;
+    const tall = 2 * Math.atan(Math.tan(across / 2) / this.camera.aspect) * 180 / Math.PI;
+    this.camera.fov = Math.min(90, Math.max(60, tall));
     this.camera.updateProjectionMatrix();
   }
 

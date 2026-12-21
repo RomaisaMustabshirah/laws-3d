@@ -26,7 +26,8 @@ import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-PORT = int(os.environ.get("LAWS_PORT", "8000"))
+PORT = int(os.environ.get("PORT") or os.environ.get("LAWS_PORT") or "8000")   # hosts like Render set PORT
+HOST_KEY = os.environ.get("LAWS_HOST_KEY", "")   # on a hosted server: the big screen's password (?host=…)
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SAVE_FILE = os.path.join(ROOT, "saves", "players.json")   # progress survives a restart
 CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"         # no 0/O or 1/I/L to mix up
@@ -34,17 +35,16 @@ SAVED_FIELDS = ("pid", "code", "name", "colony", "points", "earned", "stage", "b
 
 PROPOSE_COST = 20       # points a law costs
 START_POINTS = 20       # everyone can afford one law straight away
-STAGNANT_ROUNDS = 3     # rounds with no score change before your powers are sealed
 RACE_STAGE_BASE = 10    # clearing a stage (reaching the next one for the first time) earns this + the stage number,
 RACE_STAGE_MAX = 50
 RACE_LAW_SAVE = 5       # your blessing (a ward) saves another runner from death
-SAVE_COOLDOWN = 10      # seconds before the same ward can pay for the same runner again     # so deeper, harder stages pay more, up to this
+SAVE_COOLDOWN = 10      # seconds before the same ward can pay for the same runner again
 RACE_ZONE_DEATH = 2     # a runner dies on your colony's island: every member earns this
 RACE_LAW_KILL = 10      # your law kills another player's runner: you earn this
 REPEAL_OWN = 10         # repealing your own law
 REPEAL_OTHER = 30       # repealing someone else's — destroying costs more than creating
-REPEAL_PER_KILL = 5     # every runner a law has killed makes it this much dearer to repeal…
-REPEAL_MAX = 60         # …up to this
+LEAVE_GRACE = float(os.environ.get("LAWS_LEAVE_GRACE", 60))   # a player with no page open this long has left:
+                                                              # their laws are lifted
 COLONIES = [
     {"id": 0, "name": "Amber", "color": "#ffb020"},
     {"id": 1, "name": "Violet", "color": "#a970ff"},
@@ -63,7 +63,8 @@ race_dirty = False      # the race board changed and should be re-sent
 feed = []               # recent happenings, newest last
 round_no = 0
 clients = []            # list of {"q": Queue, "role": "host"|"phone", "pid": str|None}
-public_url = os.environ.get("LAWS_PUBLIC_URL", "").rstrip("/")   # set by --online, or by hand
+# the address phones should use: set by --online, by hand, or by the host (Render tells us its own address)
+public_url = (os.environ.get("LAWS_PUBLIC_URL") or os.environ.get("RENDER_EXTERNAL_URL") or "").rstrip("/")
 
 
 # ----------------------------------------------------------------- saving progress
@@ -158,22 +159,36 @@ def start_tunnel():
         print("      winget install --id Cloudflare.cloudflared")
         print("  then close and reopen cmd. Carrying on Wi-Fi only.")
         return None
-    proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://localhost:{PORT}"],
+    # --protocol http2: connect to Cloudflare over ordinary HTTPS (TCP 443). The default, QUIC over UDP,
+    # is blocked on many networks, and then the link is handed out but never reaches this computer.
+    proc = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--protocol", "http2",
+                             "--url", f"http://localhost:{PORT}"],
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                             encoding="utf-8", errors="replace")
     found = threading.Event()
+    connected = threading.Event()
+    recent = []          # cloudflared's last lines, to explain a failure
 
     def read():
         global public_url
         for line in proc.stdout:
-            m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
-            if m and not public_url:
-                public_url = m.group(0)
-                found.set()
+            recent.append(line.rstrip())
+            del recent[:-6]
+            # the tunnel's own address, e.g. https://happy-blue-tiger.trycloudflare.com — not
+            # https://api.trycloudflare.com, the Cloudflare service cloudflared asks for a tunnel
+            for url in re.findall(r"https://([a-z0-9-]+)\.trycloudflare\.com", line):
+                if url != "api" and not public_url:
+                    public_url = f"https://{url}.trycloudflare.com"
+                    found.set()
+            if "Registered tunnel connection" in line and not connected.is_set():
+                connected.set()
+                print("  online link is connected: phones can open it now")
     threading.Thread(target=read, daemon=True).start()
-    print("  opening the online link...")
+    print("  opening the online link (up to 30 s)...")
     if not found.wait(30):
-        print("  the tunnel didn't answer in 30 s. Carrying on Wi-Fi only.")
+        print("  Cloudflare didn't give a link. Carrying on Wi-Fi only. Its last words:")
+        for line in recent:
+            print("    " + line)
     return proc
 
 
@@ -224,11 +239,11 @@ def public(p):
 
 
 def repeal_price(rule, pid):
-    """What it costs this player to repeal this law."""
-    author = rule.get("author") if isinstance(rule.get("author"), dict) else {}
-    if pid and author.get("pid") == pid:
+    """What it costs this player to repeal this law: their own is cheap, anyone else's costs more."""
+    author = rule.get("author") or {}
+    if author.get("pid") == pid:
         return REPEAL_OWN
-    return min(REPEAL_MAX, REPEAL_OTHER + REPEAL_PER_KILL * rule_kills.get(rule.get("id"), 0))
+    return REPEAL_OTHER
 
 
 def public_rulebook(for_pid=None):
@@ -325,8 +340,12 @@ def greet(client):
     """The first messages a page gets when it starts listening. Caller holds the lock."""
     q, role, pid = client["q"], client["role"], client["pid"]
     if role == "host":
+        # the rulebook comes back too, so refreshing the big screen doesn't wipe every law
+        waited = time.time() - rulebook_at
+        book = [dict(r, lockLeft=max(0, int(r.get("lockLeft", 0) - waited))) for r in rulebook]
         q.put(json.dumps({"type": "hello", "players": [public(p) for p in players.values()],
-                          "colonies": colony_scores(), "feed": feed[-10:], "race": race_board()}))
+                          "colonies": colony_scores(), "feed": feed[-10:], "race": race_board(),
+                          "rulebook": book}))
         print("  game screen connected")
     else:
         q.put(json.dumps({"type": "scores", "colonies": colony_scores(),
@@ -340,6 +359,32 @@ def greet(client):
 POLL_TIMEOUT = 20   # a page that stops asking for updates this long is forgotten
 
 
+def check_leavers():
+    """A player with no page open (no live connection) for LEAVE_GRACE seconds has left the game:
+    the big screen lifts their laws, so new players don't inherit them. Caller holds the lock."""
+    if not host_connected():
+        return                          # the big screen decides; it isn't listening right now
+    now = time.time()
+    here = {c["pid"] for c in clients if c.get("pid")}
+    for p in players.values():
+        if p["pid"] in here:
+            p["away_since"] = None
+            p["laws_lifted"] = False
+            continue
+        if p.get("away_since") is None:
+            p["away_since"] = now
+            continue
+        if p.get("laws_lifted") or now - p["away_since"] < LEAVE_GRACE:
+            continue
+        theirs = [r for r in rulebook if (r.get("author") or {}).get("pid") == p["pid"]]
+        p["laws_lifted"] = True
+        if theirs:
+            send({"type": "lift", "pid": p["pid"], "name": p["name"]}, role="host")
+            ids = ", ".join(str(r.get("id")) for r in theirs)
+            add_feed(f"{p['name']} left the Culling: their law{'s' if len(theirs) > 1 else ''} ({ids}) "
+                     f"{'are' if len(theirs) > 1 else 'is'} lifted", p["colony"])
+
+
 def race_loop():
     """Send the leaderboard at most twice a second, and only when it changed —
     so many runners and points changing don't flood every phone."""
@@ -350,6 +395,7 @@ def race_loop():
         with lock:
             now = time.time()
             clients[:] = [c for c in clients if not c.get("cid") or now - c.get("seen", now) < POLL_TIMEOUT]
+            check_leavers()
             board = race_board()
             snapshot = json.dumps([(r["name"], r["points"], r["best"], r["running"]) for r in board])
             if snapshot != last or race_dirty:
@@ -409,6 +455,16 @@ class Handler(SimpleHTTPRequestHandler):
         proxied = any(self.headers.get(h) for h in ("CF-Connecting-IP", "X-Forwarded-For", "Cf-Ray"))
         return loopback and not proxied
 
+    def is_host(self, qs=None):
+        """The big screen: the computer running the server, or, on a hosted server, whoever opened it
+        with the host key (https://…/?host=KEY)."""
+        if self.is_local():
+            return True
+        if not HOST_KEY:
+            return False
+        key = self.headers.get("X-Laws-Host") or ((qs or {}).get("host") or [""])[0]
+        return bool(key) and secrets.compare_digest(key, HOST_KEY)
+
     def redirect(self, where):
         self.send_response(302)
         self.send_header("Location", where)
@@ -417,7 +473,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         url = urlparse(self.path)
-        if url.path in ("/", "/index.html") and not self.is_local():
+        if url.path in ("/", "/index.html") and not self.is_host(parse_qs(url.query)):
             return self.redirect("/join")        # other phones and laptops get the name board, not the big screen
         if url.path in ("/join", "/join/"):
             self.path = "/join.html"
@@ -456,7 +512,7 @@ class Handler(SimpleHTTPRequestHandler):
         with lock:
             client = next((c for c in clients if c.get("cid") and c["cid"] == cid), None) if cid else None
             if client is None:
-                role = "host" if qs.get("role", [""])[0] == "host" and self.is_local() else "phone"
+                role = "host" if qs.get("role", [""])[0] == "host" and self.is_host(qs) else "phone"
                 client = {"q": queue.Queue(), "role": role, "pid": qs.get("pid", [None])[0],
                           "cid": secrets.token_urlsafe(9)}
                 clients.append(client)
@@ -478,7 +534,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def events(self, qs):
         """Server-sent events: one long-lived response per page."""
-        role = "host" if qs.get("role", [""])[0] == "host" and self.is_local() else "phone"
+        role = "host" if qs.get("role", [""])[0] == "host" and self.is_host(qs) else "phone"
         pid = qs.get("pid", [None])[0]
         q = queue.Queue()
         client = {"q": q, "role": role, "pid": pid}
@@ -495,7 +551,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             while True:
                 try:
-                    data = q.get(timeout=15)
+                    data = q.get(timeout=5)     # a ping every 5 s also notices closed pages quickly
                     self.wfile.write(f"data: {data}\n\n".encode())
                 except queue.Empty:
                     self.wfile.write(b": ping\n\n")
@@ -519,7 +575,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        if path.startswith("/api/host/") and not self.is_local():
+        if path.startswith("/api/host/") and not self.is_host():
             return self.json_out({"error": "Only the big screen can do that."}, 403)
         body = self.json_in()
         if body is None:
@@ -588,9 +644,6 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.json_out({"error": "Unknown player — join again."}, 404)
             if not isinstance(rule, dict):
                 return self.json_out({"error": "That isn't a rule."}, 400)
-            if p["frozen"]:
-                return self.json_out({"error": "Your powers are sealed: your score hasn't changed for "
-                                               f"{STAGNANT_ROUNDS} rounds. Earn a point to break the seal."}, 403)
             if p["pending"]:
                 return self.json_out({"error": "The Arbiter is still judging your last law."}, 409)
             if p["points"] < PROPOSE_COST:
@@ -703,18 +756,10 @@ class Handler(SimpleHTTPRequestHandler):
             return self.json_out({"ok": True})
 
     def next_round(self, body):
-        """A round ended. Anyone whose score hasn't moved for too long gets sealed."""
+        """A round ended (the big screen counts rounds)."""
         global round_no
         with lock:
             round_no += 1
-            for p in players.values():
-                was = p["frozen"]
-                p["frozen"] = round_no - p["last_change"] >= STAGNANT_ROUNDS
-                if p["frozen"] and not was:
-                    add_feed(f"{p['name']}'s powers are sealed — no score change for {STAGNANT_ROUNDS} rounds",
-                             p["colony"])
-                push_player(p)
-            push_scores()
             return self.json_out({"ok": True, "round": round_no})
 
     def reset(self, body):
@@ -857,7 +902,10 @@ def main():
     if n:
         print(f"  Progress    : {n} runner{'s' if n != 1 else ''} loaded from saves/players.json")
     tunnel = start_tunnel() if "--online" in sys.argv else None
-    print(f"  Game screen : http://localhost:{PORT}")
+    if os.environ.get("RENDER") or (HOST_KEY and public_url and "trycloudflare" not in public_url):
+        print(f"  Game screen : {public_url or 'https://<this address>'}/?host=<your LAWS_HOST_KEY>")
+    else:
+        print(f"  Game screen : http://localhost:{PORT}")
     if public_url:
         print(f"  Phones join : {public_url}/join   (any network, any country)")
     else:

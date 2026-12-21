@@ -70,6 +70,21 @@ no failures (median 84 ms; 100 players: median 24 ms). In practice the limits ar
 router is comfortable with roughly 20–40 phones, and a free Cloudflare link allows 200 requests in flight at
 once, which suits about 100 players. The leaderboard sent out shows the top 20; everyone also sees their own rank.
 
+### Putting the server online (a fixed address, laptop off)
+
+The game can run on [Render](https://render.com)'s free plan straight from this GitHub repo, at a fixed
+address like `https://laws.onrender.com`. `render.yaml` holds the settings.
+
+1. On render.com, sign in with GitHub, choose **New → Blueprint**, and pick this repository.
+2. When it asks for **LAWS_HOST_KEY**, type a password only you know (e.g. `moon-river-42`).
+3. Wait for the deploy to finish. Render shows the address.
+4. **Big screen:** open `https://<your-address>/?host=<your password>`. Without the password, the address
+   opens the name board, like any player.
+5. **Players:** `https://<your-address>/join`, or the QR code on the big screen.
+
+Free-plan limits: the server sleeps after 15 minutes with nobody connected and takes about a minute to wake;
+saved progress (points, return codes) resets when it sleeps or redeploys. Every push to GitHub redeploys it.
+
 `python -m http.server` still runs the game on its own, without the crowd.
 
 Three.js, the QR code library and the fonts (Yuji Syuku and Shippori Mincho, SIL Open Font License) are bundled in `vendor/`, so it works offline.
@@ -81,7 +96,7 @@ Three.js, the QR code library and the fonts (Yuji Syuku and Shippori Mincho, SIL
 | W A S D / arrows | Move (relative to the camera) |
 | Space | Jump |
 | Mouse (click the world first) or Q / E | Turn the camera |
-| Scroll | Zoom |
+| Scroll, or + / − keys | Zoom |
 | R | Restart the stage |
 | J | Show / hide the big join QR code |
 | Enter | Continue after a stage clear / round over |
@@ -91,6 +106,10 @@ Three.js, the QR code library and the fonts (Yuji Syuku and Shippori Mincho, SIL
 Players can pause at any time with **❚❚**, and tapping **Laws** opens the laws page in a drawer over the game.
 Your own world stops while it's open, timers included, and **Back to the run** picks up exactly where you were.
 Switching away from the browser pauses too.
+
+**Zoom on phones:** pinch with two fingers, or tap the **+ / −** buttons on the right edge. The zoom is
+remembered on each device. Phones work both ways round: sideways is best, and held upright the top bar
+goes onto two lines and the view widens so the sides of the course stay in sight.
 
 ## Blessings: laws that help
 
@@ -149,7 +168,7 @@ island vanish if a law turns that island to lava or ghost.
 | Repealing | Cost |
 |---|---|
 | Your own law | **10** |
-| Someone else's law | **30**, **+5 for every runner it has killed** (up to 60) |
+| Someone else's law | **30** |
 | From the big screen | free (the host is the moderator) |
 
 A repealed law can't be proposed again for **2 minutes**. Spirits it summoned vanish with it.
@@ -228,10 +247,19 @@ island on the course belongs to one of them (its outline glows in that colony's 
 | The runner dies on your colony's island | **+5** for every member |
 | Your law kills the runner or sends it home | **+15** for you |
 
-**Sealed powers:** if your score doesn't change for **3 rounds**, you can't propose laws until you earn a point.
 
-Phones can pick from the quick picks or build their own law (*when* → *then* → *for how long*). Laws are
-checked on the phone first, then judged by the game's rule engine — the game is always the authority.
+Phones can write a law **in their own words**, pick a quick pick, or build one step by step
+(*when* → *then* → *for how long*). Laws are checked on the phone first, then judged by the game's rule
+engine — the game is always the authority.
+
+**In your own words** (`js/words.js`): type the law however you like, e.g. *"Every 10 seconds, red turns to
+lava for 5 seconds"*, *"Touching blue sends you home"*, *"Gravity doubles"*, *"A wraith hunts the runners"*.
+Under the box the phone shows how the game read it (*every 10 seconds → red becomes lava → for 5 seconds*)
+before you submit, or what words it understands if it couldn't read it. Unplayable laws are still rejected.
+
+**When a player leaves** (no page of theirs open for 60 seconds), the laws they wrote are lifted, so new
+players don't start under laws nobody is around to answer for. The feed says so. **Refreshing the big
+screen** doesn't lose any laws: the server still holds the rulebook and hands it back, locks and all.
 **New game** on the game screen resets everyone's points.
 
 ## Entering and saving progress
@@ -272,6 +300,8 @@ laws/
     ├── crowd.js        big screen ↔ server: QR, race board, proposals, awards
     ├── player-link.js  phone runner ↔ server: shared laws, progress, deaths
     ├── touch.js        thumbstick and jump button
+    ├── live.js         live updates from the server, through any link (streams, or asks every second)
+    ├── words.js        reads a law written in plain words
     └── phone.js        the join / laws page
 ```
 

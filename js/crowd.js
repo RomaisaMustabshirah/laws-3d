@@ -5,11 +5,25 @@
 
 import qrcode from '../vendor/qrcode.mjs';
 import { LAW_LOCK_SECONDS } from './rules.js';
+import { openLive } from './live.js';
+
+// On a hosted server the big screen opens with its password: https://…/?host=KEY.
+// Kept for this tab, so a refresh (or a cleaned-up address bar) still works.
+const HOST_KEY = (() => {
+  const fromUrl = new URLSearchParams(location.search).get('host');
+  try {
+    if (fromUrl) sessionStorage.setItem('laws-host-key', fromUrl);
+    return fromUrl || sessionStorage.getItem('laws-host-key') || '';
+  } catch (e) {
+    return fromUrl || '';
+  }
+})();
 
 export class Crowd {
   // onProposal(rule, author) must return the engine's result: { ok, errors, rule, overrules }
-  // onRepeal(id, by) → { ok, error } · onNewGame()
-  constructor({ onProposal, onRepeal, onNewGame }) {
+  // onRepeal(id, by) → { ok, error } · onNewGame() · onRestore(rules) · onLift(pid, name)
+  constructor({ onProposal, onRepeal, onNewGame, onRestore, onLift }) {
+    this.h = { onRestore, onLift };
     this.onProposal = onProposal;
     this.onRepeal = onRepeal;
     this.onNewGame = onNewGame;
@@ -52,10 +66,11 @@ export class Crowd {
       return;
     }
 
-    const es = new EventSource('/api/events?role=host');
-    es.onopen = () => this.setStatus(`Online · a law costs ${this.cost} points`, true);
-    es.onerror = () => this.setStatus('Reconnecting to server.py…', false);
-    es.onmessage = (e) => this.handle(JSON.parse(e.data));
+    this.setStatus('Connecting to the server…', false);
+    openLive({ role: 'host', host: HOST_KEY || null }, (msg) => {
+      if (!this.online) this.setStatus(`Online · a law costs ${this.cost} points`, true);
+      this.handle(msg);
+    });
   }
 
   setStatus(text, online) {
@@ -88,7 +103,11 @@ export class Crowd {
       this.renderScores(msg.colonies);
       (msg.feed || []).forEach((item) => this.addFeed(item));
       this.renderRace(msg.race || []);
+      // the big screen was refreshed: bring back the laws the server still holds
+      if (msg.rulebook && msg.rulebook.length && this.h.onRestore) this.h.onRestore(msg.rulebook);
     }
+    // a player left the game: their laws are lifted
+    if (msg.type === 'lift' && this.h.onLift) this.h.onLift(msg.pid, msg.name);
     if (msg.type === 'race') this.renderRace(msg.board);
     if (msg.type === 'scores') {
       this.players = msg.players;
@@ -121,7 +140,7 @@ export class Crowd {
     try {
       const res = await fetch(path, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(HOST_KEY ? { 'X-Laws-Host': HOST_KEY } : {}) },
         body: JSON.stringify(body),
       });
       return await res.json();
