@@ -21,8 +21,8 @@ const HOST_KEY = (() => {
 
 export class Crowd {
   // onRulebook(rules, gone): the server's rulebook · onNewGame(): everything was reset
-  constructor({ onRulebook, onNewGame }) {
-    this.h = { onRulebook, onNewGame };
+  constructor({ onRulebook, onNewGame, onOffline }) {
+    this.h = { onRulebook, onNewGame, onOffline };
     this.online = false;
     this.raceActive = false;      // phones are running: the big screen's own runner is just practice
     this.colonies = [];
@@ -59,10 +59,15 @@ export class Crowd {
       this.joinUrl = info.joinUrl;
       this.cost = info.cost;
       this.drawQR();
+      // the host can run too: the name board opens in a new tab, the big screen keeps going here
+      document.getElementById('play-here').hidden = false;
+      document.getElementById('join-label').textContent = info.online
+        ? 'Anyone, anywhere joins at' : 'Phones on the same Wi-Fi join at';
     } catch (e) {
       this.setStatus(/\.github\.io$/.test(location.hostname)
         ? 'Solo mode: write laws yourself in the Arbiter below. Playing with friends needs the game server: see the Laws website.'
         : 'Offline: start the server with  node server.js  to let players join.', false);
+      if (this.h.onOffline) this.h.onOffline();
       return;
     }
 

@@ -177,7 +177,119 @@ const crowd = HOST ? new Crowd({
     clearAllRules();
     showBanner('A NEW GAME BEGINS', 'Every law is forgotten.');
   },
+  onOffline: () => soloGate.show(),         // no server: a solo run (e.g. the website)
 }) : null;
+
+// ---------------------------------------------------------------- full view (big screen page)
+// ⤢ fills the screen with the game: on a TV, or on a phone playing solo on the website.
+// In full view the Laws button opens the rulebook and the Arbiter box over the paused game.
+const fullview = {
+  on: false,
+  wentFullscreen: false,
+  setup() {
+    if (!HOST) return;
+    const bar = document.createElement('div');
+    bar.id = 'fv-bar';
+    bar.innerHTML = `
+      <button id="fv-enter" class="fv-chip" title="Full screen (F)">⤢ Full screen</button>
+      <button id="fv-laws" class="fv-chip">Laws</button>
+      <button id="fv-exit" class="fv-chip" title="Leave full screen (Esc)">⤡</button>`;
+    view.appendChild(bar);
+    const back = document.createElement('button');
+    back.id = 'fv-back';
+    back.textContent = 'Back to the run';
+    document.querySelector('aside').prepend(back);
+    document.getElementById('fv-enter').onclick = () => this.enter();
+    document.getElementById('fv-exit').onclick = () => this.exit();
+    document.getElementById('fv-laws').onclick = () => this.openLaws();
+    back.onclick = () => this.closeLaws();
+    document.addEventListener('fullscreenchange', () => {
+      if (!document.fullscreenElement && this.on && this.wentFullscreen) this.exit();
+    });
+  },
+  enter() {
+    document.body.classList.add('fullview');
+    this.on = true;
+    this.wentFullscreen = false;
+    const el = document.documentElement;
+    if (el.requestFullscreen) {
+      el.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+        this.wentFullscreen = true;
+        // phones: turn sideways if the browser allows it
+        if (COARSE && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      }).catch(() => {});
+    }
+    resize();
+  },
+  exit() {
+    document.body.classList.remove('fullview', 'laws-open');
+    this.on = false;
+    state.paused = false;
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    this.wentFullscreen = false;
+    resize();
+  },
+  toggle() {
+    if (this.on) this.exit();
+    else this.enter();
+  },
+  openLaws() {
+    document.body.classList.add('laws-open');
+    state.paused = true;
+    if (touch) touch.reset();
+  },
+  closeLaws() {
+    document.body.classList.remove('laws-open');
+    state.paused = false;
+  },
+};
+
+// ---------------------------------------------------------------- the solo entry (no server)
+// With no server there are no accounts: your name and deepest stage stay on this device.
+const soloGate = {
+  el: null,
+  show() {
+    if (!HOST || this.el) return;
+    let name = '', best = 1;
+    try {
+      name = localStorage.getItem('laws-solo-name') || '';
+      best = Math.max(1, Number(localStorage.getItem('laws-solo-best')) || 1);
+    } catch (e) { /* private mode */ }
+    const el = document.createElement('div');
+    el.id = 'solo-gate';
+    el.innerHTML = `
+      <div class="solo-card">
+        <p class="solo-kicker">Solo run</p>
+        <h2 class="solo-title">Laws</h2>
+        <p class="solo-lede">Write the laws yourself, then try to survive them.</p>
+        <label for="solo-name">Your name</label>
+        <input id="solo-name" maxlength="16" autocomplete="nickname" placeholder="your name" />
+        <button id="solo-go" class="solo-go">Start running</button>
+        <button id="solo-continue" class="solo-alt" hidden>Continue from Stage ${best}</button>
+        <p class="solo-note">No account needed: your name and deepest stage stay on this device.
+          Points, return codes and playing with friends need a game server.</p>
+      </div>`;
+    document.body.appendChild(el);
+    this.el = el;
+    state.paused = true;
+    const input = el.querySelector('#solo-name');
+    input.value = name;
+    if (best > 1) el.querySelector('#solo-continue').hidden = false;
+    const go = (stage) => {
+      const n = input.value.trim().slice(0, 16) || 'Runner';
+      try { localStorage.setItem('laws-solo-name', n); } catch (e) { /* private mode */ }
+      state.soloName = n;
+      el.remove();
+      state.paused = false;
+      if (stage > 1) loadStage(stage - 1);
+      if (COARSE) fullview.enter();             // phones: straight into full screen (needs this tap)
+      showToast(`Good luck, ${n}. Write a law with the Arbiter${COARSE ? ' (Laws button)' : ''}.`);
+    };
+    el.querySelector('#solo-go').onclick = () => go(1);
+    el.querySelector('#solo-continue').onclick = () => go(best);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(1); });
+  },
+};
 
 const link = HOST ? null : new PlayerLink({
   onMe(me) {
@@ -196,7 +308,16 @@ const link = HOST ? null : new PlayerLink({
   },
   onFeed() {},
 });
-const touch = HOST ? null : new TouchControls(document.getElementById('touch'));
+// thumbstick + jump: always on the phone run page; on the big screen page only on touch screens
+// (e.g. the website's solo game on a phone)
+const COARSE = matchMedia('(pointer: coarse)').matches;
+const touchRoot = document.getElementById('touch') || (() => {
+  const d = document.createElement('div');
+  d.id = 'touch';
+  view.appendChild(d);
+  return d;
+})();
+const touch = !HOST || COARSE ? new TouchControls(touchRoot) : null;
 
 // ---------------------------------------------------------------- points
 // Which colony's island was the runner last standing on?
@@ -282,6 +403,12 @@ window.addEventListener('keydown', (e) => {
     else pauser.toggle();
     return;
   }
+  if (HOST && k === 'escape' && fullview.on) {
+    if (document.body.classList.contains('laws-open')) fullview.closeLaws();
+    else fullview.exit();
+    return;
+  }
+  if (HOST && k === 'f') { fullview.toggle(); return; }
   if (k === '=' || k === '+') { setZoom(cam.dist / 1.25); return; }
   if (k === '-' || k === '_') { setZoom(cam.dist * 1.25); return; }
   if (!HOST && k === 'l') {
@@ -290,9 +417,7 @@ window.addEventListener('keydown', (e) => {
   }
   keys[k] = true;
   if (k === ' ' && !e.repeat) jumpBuffer = JUMP_BUFFER;
-  if (k === 'enter' && HOST && state.phase !== 'playing') {
-    loadStage(state.phase === 'clear' ? state.stageIndex + 1 : state.stageIndex);
-  }
+  if (k === 'enter' && HOST && state.phase !== 'playing') continueAfterOverlay();
   if (k === 'r') loadStage(state.stageIndex);
   if (k === 'j' && crowd) crowd.toggleBigQR();
   if (k === 'q') {
@@ -510,7 +635,7 @@ function update(dt) {
     state.timeLeft = 0;
     state.phase = 'over';
     crowd.nextRound();
-    showOverlay('ROUND OVER', 'Press Enter to try again under the same laws.');
+    showOverlay('ROUND OVER', `${COARSE ? 'Tap' : 'Press Enter'} to try again under the same laws.`);
     return;
   }
 
@@ -531,7 +656,11 @@ function update(dt) {
       state.phase = 'clear';
       if (HOST) {
         crowd.nextRound();
-        showOverlay('STAGE CLEAR', 'The laws remain. Press Enter for the next stage.');
+        showOverlay('STAGE CLEAR', `The laws remain. ${COARSE ? 'Tap' : 'Press Enter'} for the next stage.`);
+        try {     // solo: remember the deepest stage on this device
+          const best = Number(localStorage.getItem('laws-solo-best')) || 1;
+          if (state.stageIndex + 2 > best) localStorage.setItem('laws-solo-best', String(state.stageIndex + 2));
+        } catch (e) { /* private mode */ }
       } else {
         // phones go straight on: the race doesn't wait
         showOverlay(`STAGE ${state.stageIndex + 1} CLEARED`, 'Deeper…');
@@ -620,9 +749,21 @@ function updateHUD() {
   hud.zone.style.color = zone ? zone.color : '';
 }
 
+// stage clear / round over on the big screen page: Enter, or a tap
+function continueAfterOverlay() {
+  if (state.phase === 'playing') return;
+  loadStage(state.phase === 'clear' ? state.stageIndex + 1 : state.stageIndex);
+}
+if (HOST) hud.overlay.addEventListener('click', continueAfterOverlay);
+
 // ---------------------------------------------------------------- sizing & loop
 function resize() {
   if (!HOST) {                       // phones: the whole screen
+    world.resize(window.innerWidth, window.innerHeight);
+    return;
+  }
+  if (document.body.classList.contains('fullview')) {
+    view.style.height = '';
     world.resize(window.innerWidth, window.innerHeight);
     return;
   }
@@ -687,6 +828,7 @@ function frame(now) {
 }
 
 async function start() {
+  fullview.setup();
   loadStage(0);
   resize();
   cam.target.set(...state.runner.pos);

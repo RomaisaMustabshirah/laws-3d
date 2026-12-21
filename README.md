@@ -121,6 +121,7 @@ Three.js, the QR code library and the fonts (Yuji Syuku and Shippori Mincho, SIL
 | P or Esc | Pause / resume (players) |
 | L | Open the laws page over the paused run (players) |
 | J | Show / hide the big join QR code (big screen) |
+| F | Full screen on / off (big screen and the website's solo game) |
 | Enter | Next stage after a clear (big screen's practice run) |
 
 Players can pause at any time with **❚❚**, and tapping **Laws** opens the laws page in a drawer over the game.
@@ -298,8 +299,11 @@ Email accounts are planned for when Laws is hosted online; the field is on the g
 
 `site/` is the public front page, published with GitHub Pages at
 **https://romaisamustabshirah.github.io/laws-3d/** by `.github/workflows/pages.yml` on every push to `main`.
-The workflow also copies the game to `/play/`, where it runs solo with no server: you write the laws
-yourself in the Arbiter, in plain words.
+The workflow also copies the game to `/play/`, where it runs solo with no server: a short entry asks for
+your name (kept on that device, with your deepest stage, so you can continue later), then you write the
+laws yourself in the Arbiter, in plain words. On a phone, Start goes full screen with the thumbstick and
+JUMP, and the **Laws** button opens the Arbiter over the paused game. On a computer, **⤢ Full screen**
+(or **F**) fills the screen; **Esc** leaves.
 
 - **Turn it on once:** on GitHub, the repository's **Settings → Pages → Build and deployment → Source:
   GitHub Actions**. The repository has to be public on a free account.
