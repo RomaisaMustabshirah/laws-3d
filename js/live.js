@@ -1,7 +1,7 @@
 // live.js — live updates from the server, through any kind of link.
 //
 // On the same Wi-Fi the server streams updates (Server-Sent Events). Some links can't stream:
-// Cloudflare's free quick tunnels (python server.py --online) hold the stream back. So if nothing
+// Cloudflare's free quick tunnels (node server.js --online) hold the stream back. So if nothing
 // arrives within a few seconds, this switches to asking the server for updates every second instead.
 // Every page that listens (phone, runner, big screen) goes through here and gets the same messages.
 

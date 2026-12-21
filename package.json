@@ -1,0 +1,14 @@
+{
+  "name": "laws",
+  "version": "1.0.0",
+  "description": "A crowd-play 3D browser game where everyone playing writes the laws of the world.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "online": "node server.js --online"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

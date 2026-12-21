@@ -1,10 +1,10 @@
-// crowd.js — the game screen's link to server.py: QR code, colonies, proposals, points.
+// crowd.js — the big screen's link to the server: QR code, leaderboard, colonies, feed, the rulebook,
+// and the host's moderator actions (write a law, repeal any law, clear the rulebook, new game).
 //
-// The game is the authority. Phones send proposals to the server, the server passes them here,
-// the rule engine judges them, and the verdict goes back. Points are kept by the server.
+// The server is the Arbiter: it judges every law and keeps every point. The big screen shows the game
+// and sends the host's actions; it's optional, the game runs without it.
 
 import qrcode from '../vendor/qrcode.mjs';
-import { LAW_LOCK_SECONDS } from './rules.js';
 import { openLive } from './live.js';
 
 // On a hosted server the big screen opens with its password: https://…/?host=KEY.
@@ -20,13 +20,9 @@ const HOST_KEY = (() => {
 })();
 
 export class Crowd {
-  // onProposal(rule, author) must return the engine's result: { ok, errors, rule, overrules }
-  // onRepeal(id, by) → { ok, error } · onNewGame() · onRestore(rules) · onLift(pid, name)
-  constructor({ onProposal, onRepeal, onNewGame, onRestore, onLift }) {
-    this.h = { onRestore, onLift };
-    this.onProposal = onProposal;
-    this.onRepeal = onRepeal;
-    this.onNewGame = onNewGame;
+  // onRulebook(rules, gone): the server's rulebook · onNewGame(): everything was reset
+  constructor({ onRulebook, onNewGame }) {
+    this.h = { onRulebook, onNewGame };
     this.online = false;
     this.raceActive = false;      // phones are running: the big screen's own runner is just practice
     this.colonies = [];
@@ -46,8 +42,10 @@ export class Crowd {
       race: document.getElementById('race-board'),
     };
     this.el.newGame.addEventListener('click', () => {
-      this.onNewGame();
-      this.post('/api/host/reset', {});
+      if (!this.online) { this.h.onNewGame(); return; }
+      if (confirm('Start a new game? Everyone goes back to 20 points and every law is forgotten.')) {
+        this.post('/api/host/reset', {});
+      }
     });
     this.connect();
   }
@@ -64,13 +62,13 @@ export class Crowd {
     } catch (e) {
       this.setStatus(/\.github\.io$/.test(location.hostname)
         ? 'Solo mode: write laws yourself in the Arbiter below. Playing with friends needs the game server: see the Laws website.'
-        : 'Offline — start the game with  python server.py  to let phones join.', false);
+        : 'Offline: start the server with  node server.js  to let players join.', false);
       return;
     }
 
     this.setStatus('Connecting to the server…', false);
     openLive({ role: 'host', host: HOST_KEY || null }, (msg) => {
-      if (!this.online) this.setStatus(`Online · a law costs ${this.cost} points`, true);
+      if (!this.online) this.setStatus(`Online. The server judges every law; a law costs ${this.cost} points.`, true);
       this.handle(msg);
     });
   }
@@ -105,35 +103,33 @@ export class Crowd {
       this.renderScores(msg.colonies);
       (msg.feed || []).forEach((item) => this.addFeed(item));
       this.renderRace(msg.race || []);
-      // the big screen was refreshed: bring back the laws the server still holds
-      if (msg.rulebook && msg.rulebook.length && this.h.onRestore) this.h.onRestore(msg.rulebook);
     }
-    // a player left the game: their laws are lifted
-    if (msg.type === 'lift' && this.h.onLift) this.h.onLift(msg.pid, msg.name);
+    if (msg.type === 'rulebook') this.h.onRulebook(msg.rules || [], msg.gone || []);
+    if (msg.type === 'newgame') this.h.onNewGame();
     if (msg.type === 'race') this.renderRace(msg.board);
     if (msg.type === 'scores') {
       this.players = msg.players;
       this.renderScores(msg.colonies);
     }
     if (msg.type === 'feed') this.addFeed(msg.item);
-    if (msg.type === 'proposal') this.judge(msg);
-    if (msg.type === 'repeal') {
-      // a player wants to repeal their own law: the game checks the lock, then answers them
-      const res = this.onRepeal(msg.ruleId, msg.by);
-      this.post('/api/host/repeal_result', { pid: msg.by.pid, ruleId: msg.ruleId, ok: res.ok, error: res.error || '' });
-    }
   }
 
-  judge(msg) {
-    const result = this.onProposal(msg.rule, msg.author);
-    this.post('/api/host/verdict', {
-      proposalId: msg.id,
-      ok: result.ok,
-      errors: result.errors || [],
-      ruleId: result.ok ? result.rule.id : null,
-      text: result.ok ? result.rule.text : '',
-      overrules: result.overrules || [],
-    });
+  // ---------------------------------------------------------------- the host's actions
+  // Each returns what the Arbiter panel shows: { ok, rule: { id }, overrules, errors } / { ok, error }.
+  async writeLaw(rule) {
+    const res = await this.post('/api/host/law', { rule });
+    if (!res) return { ok: false, errors: ['The server didn\'t answer.'] };
+    return res.ok ? { ok: true, rule: { id: res.ruleId }, overrules: res.overrules || [] } : { ok: false, errors: res.errors || [] };
+  }
+
+  async repealLaw(id) {
+    const res = await this.post('/api/host/repeal', { ruleId: id });
+    return res || { ok: false, error: 'The server didn\'t answer.' };
+  }
+
+  async clearLaws() {
+    const res = await this.post('/api/host/clear', {});
+    return res || { ok: false, error: 'The server didn\'t answer.' };
   }
 
   // ---------------------------------------------------------------- outgoing
@@ -151,35 +147,8 @@ export class Crowd {
     }
   }
 
-  awardColony(colony, amount, reason) {
-    return this.post('/api/host/award', { colony, amount, reason });
-  }
-
-  // reason: what the player sees on their phone · publicText: what everyone sees in the feed
-  awardPlayer(pid, amount, reason, publicText) {
-    return this.post('/api/host/award', { pid, amount, reason, public: publicText });
-  }
-
   nextRound() {
     return this.post('/api/host/round', {});
-  }
-
-  // Every phone runs its own course under the same laws, so they get the full rules.
-  // The author's pid goes to the server only (it pays them); the server never re-broadcasts it.
-  // overruled: Map(ruleId → { by }) from the engine.
-  pushRulebook(rules, overruled) {
-    const list = rules.map((r) => ({
-      id: r.id,
-      text: r.text,
-      when: r.when,
-      target: r.target,
-      do: r.do,
-      for: r.for,
-      author: r.author ? { pid: r.author.pid, name: r.author.name, colony: r.author.colony } : null,
-      overruledBy: overruled.has(r.id) ? overruled.get(r.id).by : null,
-      lockLeft: Math.max(0, Math.ceil(LAW_LOCK_SECONDS - (Date.now() - r.addedAt) / 1000)),
-    }));
-    return this.post('/api/host/rulebook', { rules: list });
   }
 
   colonyName(id) {

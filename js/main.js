@@ -8,7 +8,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { buildLevel, updateDrift, COLONIES } from './level.js';
 import { Runner, PHYS } from './runner.js';
-import { RuleEngine, spiritTitle, validateRule, LAW_LOCK_SECONDS } from './rules.js';
+import { RuleEngine, spiritTitle, LAW_LOCK_SECONDS } from './rules.js';
 import { World } from './world.js';
 import { UI } from './ui.js';
 import { Crowd } from './crowd.js';
@@ -21,9 +21,7 @@ const HOST = MODE === 'host';
 
 const ROUND_SECONDS = 90;
 
-// points (server.py keeps the totals)
-const POINTS_DEATH_IN_ZONE = 5;   // every member of the colony whose island the runner died on
-const POINTS_LAW_STRIKES = 15;    // the author of a law that kills the runner or sends it home
+// points (server.js keeps the totals)
 const JUMP_BUFFER = 0.12;
 
 const canvas = document.getElementById('game');
@@ -97,20 +95,23 @@ const cam = {
 };
 
 // ---------------------------------------------------------------- laws
-// Every new law comes through here, whether typed into the manual Arbiter or sent from a phone.
-// id: phones pass the big screen's number for the law
-function addRule(raw, author = null, id = null) {
+// The server is the Arbiter: it judges every law and sends everyone the rulebook. Each screen applies
+// that rulebook to its own world (syncRulebook). Only with no server at all (solo on the website)
+// does the big screen judge laws itself.
+
+// Apply a law to this screen's world. id: the server's number for it.
+function addRule(raw, author = null, id = null, lockLeft = null) {
   const before = engine.overruled();
   const result = engine.add(raw, author, id);
   if (result.ok) {
-    // an "always" summoning: the spirit appears at once and haunts every life after
     const r = result.rule;
+    if (lockLeft !== null) r.addedAt = Date.now() - (LAW_LOCK_SECONDS - lockLeft) * 1000;
+    // an "always" summoning: the spirit appears at once and haunts every life after
     if (r.trig.type === 'always' && r.do.spawn) enemies.spawn(r.do.spawn, r, state.level, state.runner, null, true);
     const after = engine.overruled();
     // rules this new law just overruled
     result.overrules = [...after.keys()].filter((id) => !before.has(id) && after.get(id).by === result.rule.id);
     if (ui) ui.renderRules(engine.rules, after);
-    if (crowd) crowd.pushRulebook(engine.rules, after);
     let title = result.overrules.length
       ? `RULE ${result.rule.id} OVERRULES RULE ${result.overrules.join(' & ')}`
       : `RULE ${result.rule.id} HAS BEEN ADDED`;
@@ -120,121 +121,69 @@ function addRule(raw, author = null, id = null) {
   return result;
 }
 
-// A law that was just repealed can't be proposed again for a while — no repeal, re-propose ping-pong.
-const REPROPOSE_BAN_SECONDS = 120;
-const recentlyRepealed = new Map();      // law key → when it was repealed
-function lawKey(r) {
-  return JSON.stringify([r.when, r.do, r.for]);
-}
-
-// Repeal one law. The big screen checks the lock (players have already paid the server);
-// phones just follow the big screen.
-// by: { pid, name } when a player repeals their own law from their phone
-function removeRule(id, by = null) {
+// Take a law out of this screen's world. how: why it went ("repealed by Sara", "Noor left the Culling")
+function removeRule(id, how = '') {
   const rule = engine.rules.find((r) => r.id === id);
   if (!rule) return { ok: false, error: `There is no Rule ${id}.` };
-  if (HOST) {
-    const left = engine.lockLeft(rule);
-    if (left > 0) return { ok: false, error: `Rule ${id} can be repealed in ${left} seconds.` };
-    // remember it, so the same law can't be proposed straight back
-    recentlyRepealed.set(lawKey(rule), Date.now());
-  }
   engine.remove(id);
   enemies.dismiss(rule);              // spirits this law summoned vanish with it
-  const over = engine.overruled();
-  if (ui) ui.renderRules(engine.rules, over);
-  if (crowd) crowd.pushRulebook(engine.rules, over);
-  showBanner(`RULE ${id} HAS BEEN REPEALED${by ? ` · BY ${by.name.toUpperCase()}` : ''}`, rule.text);
+  if (ui) ui.renderRules(engine.rules, engine.overruled());
+  const lifted = /left the Culling/.test(how);
+  showBanner(lifted ? `RULE ${id} IS LIFTED · ${how.toUpperCase()}` : `RULE ${id} HAS BEEN REPEALED${how ? ` · ${how.replace(/^repealed /, '').toUpperCase()}` : ''}`, rule.text);
   return { ok: true };
-}
-
-// The big screen was refreshed: the server still had the rulebook, so bring every law back
-// as it was (same numbers, same authors, same repeal locks), without a banner for each.
-function restoreRules(list) {
-  if (engine.rules.length) return;                  // already have laws: nothing was lost
-  for (const r of [...list].sort((a, b) => a.id - b.id)) {
-    const res = engine.add({ text: r.text, when: r.when, target: r.target, do: r.do, for: r.for }, r.author, r.id);
-    if (!res.ok) continue;
-    res.rule.addedAt = Date.now() - (LAW_LOCK_SECONDS - (r.lockLeft || 0)) * 1000;
-    if (res.rule.trig.type === 'always' && res.rule.do.spawn) {
-      enemies.spawn(res.rule.do.spawn, res.rule, state.level, state.runner, null, true);
-    }
-  }
-  const over = engine.overruled();
-  if (ui) ui.renderRules(engine.rules, over);
-  if (crowd) crowd.pushRulebook(engine.rules, over);
-  if (engine.rules.length) showBanner('THE RULEBOOK IS RESTORED', `${engine.rules.length} law${engine.rules.length > 1 ? 's' : ''} still stand.`);
-}
-
-// A player left the game: their laws leave with them (locks don't matter), so new players
-// aren't stuck under laws nobody is around to answer for.
-function liftLawsOf(pid, name) {
-  const theirs = engine.rules.filter((r) => r.author && r.author.pid === pid);
-  if (!theirs.length) return;
-  for (const rule of theirs) {
-    engine.remove(rule.id);
-    enemies.dismiss(rule);
-  }
-  const over = engine.overruled();
-  if (ui) ui.renderRules(engine.rules, over);
-  if (crowd) crowd.pushRulebook(engine.rules, over);
-  showBanner(`${name.toUpperCase()} HAS LEFT THE CULLING`,
-    `Their law${theirs.length > 1 ? 's are' : ' is'} lifted: Rule ${theirs.map((r) => r.id).join(', ')}.`);
 }
 
 function clearAllRules() {
   engine.clear();
   enemies.reset(state.level, engine.rules, state.runner);
   if (ui) ui.renderRules(engine.rules, engine.overruled());
-  if (crowd) crowd.pushRulebook(engine.rules, engine.overruled());
 }
 
-const ui = HOST ? new UI({
-  onSubmit: (raw) => addRule(raw, null),
-  onClearRules: () => clearAllRules(),
-  onRepeal: (id) => removeRule(id),
-}) : null;
-if (ui) ui.renderRules(engine.rules);
-
-const crowd = HOST ? new Crowd({
-  onProposal(rule, author) {
-    // the same law, repealed under two minutes ago, can't come straight back
-    const check = validateRule(rule);
-    if (check.ok) {
-      const at = recentlyRepealed.get(lawKey(check.rule));
-      const left = at ? Math.ceil(REPROPOSE_BAN_SECONDS - (Date.now() - at) / 1000) : 0;
-      if (left > 0) return { ok: false, errors: [`That law was repealed recently. It can be proposed again in ${left} seconds.`] };
-    }
-    return addRule(rule, author);
-  },
-  onRepeal: (id, by) => removeRule(id, by),
-  onNewGame: () => clearAllRules(),        // a new game really does forget every law
-  onRestore: (rules) => restoreRules(rules),
-  onLift: (pid, name) => liftLawsOf(pid, name),
-}) : null;
-
-// ---------------------------------------------------------------- player mode: the shared laws
-// A phone doesn't judge laws — it receives the rulebook the big screen accepted and runs under it.
-// Laws only ever get added, so new ones are appended; if the rulebook was cleared, start over.
-// Laws come and go one at a time, so compare by number: repeal what's gone, add what's new.
-function syncRulebook(rules) {
+// Bring this screen's laws in line with the server's rulebook: repeal what's gone, add what's new.
+// gone: recently removed laws with why they went, for the banner.
+function syncRulebook(rules, gone = []) {
   const incoming = new Map(rules.map((r) => [r.id, r]));
-  const gone = engine.rules.filter((r) => !incoming.has(r.id) || incoming.get(r.id).text !== r.text);
-  if (gone.length > 1 && gone.length === engine.rules.length && !rules.length) {   // the whole book was cleared
+  const leaving = engine.rules.filter((r) => !incoming.has(r.id) || incoming.get(r.id).text !== r.text);
+  if (leaving.length > 1 && leaving.length === engine.rules.length && !rules.length) {   // the whole book was cleared
     clearAllRules();
     showBanner('THE RULEBOOK IS EMPTY', 'Every law is forgotten.');
     return;
   }
-  for (const r of gone) removeRule(r.id);
+  for (const r of leaving) {
+    const why = gone.find((g) => g.id === r.id);
+    removeRule(r.id, why ? why.how : '');
+  }
   const have = new Set(engine.rules.map((r) => r.id));
-  for (const r of rules) if (!have.has(r.id)) addRule(r, r.author, r.id);
+  for (const r of rules) if (!have.has(r.id)) addRule(r, r.author, r.id, r.lockLeft ?? null);
+  // locks count down on the server: keep this screen's ✕ countdowns in step
+  for (const r of engine.rules) {
+    const s = incoming.get(r.id);
+    if (s && typeof s.lockLeft === 'number') r.addedAt = Date.now() - (LAW_LOCK_SECONDS - s.lockLeft) * 1000;
+  }
+  if (ui) ui.renderRules(engine.rules, engine.overruled());
 }
+
+// The big screen's moderator panel. Online: the server does it. Solo (no server): done right here.
+const ui = HOST ? new UI({
+  onSubmit: (raw) => (crowd && crowd.online ? crowd.writeLaw(raw) : addRule(raw, null)),
+  onClearRules: () => (crowd && crowd.online ? crowd.clearLaws() : clearAllRules()),
+  onRepeal: (id) => (crowd && crowd.online ? crowd.repealLaw(id) : removeRule(id, 'by the host')),
+}) : null;
+if (ui) ui.renderRules(engine.rules);
+
+const crowd = HOST ? new Crowd({
+  onRulebook: (rules, gone) => syncRulebook(rules, gone),
+  onNewGame: () => {
+    clearAllRules();
+    showBanner('A NEW GAME BEGINS', 'Every law is forgotten.');
+  },
+}) : null;
 
 const link = HOST ? null : new PlayerLink({
   onMe(me) {
     state.me = me;
   },
-  onRulebook: (rules) => syncRulebook(rules),
+  onRulebook: (rules, gone) => syncRulebook(rules, gone),
   onRace(board) {
     state.race = board;
   },
@@ -265,20 +214,11 @@ function rewardDeath(rule = null) {
     link.reportDeath(zone ? zone.id : null, rule ? rule.id : null);
     return;
   }
-  if (crowd.raceActive) return;   // phones are racing: the big screen's runner is just practice
-  if (zone) crowd.awardColony(zone.id, POINTS_DEATH_IN_ZONE, `The runner fell in ${zone.name} territory`);
+  // the big screen's own runner is a practice run: no points
 }
 
-function rewardLaw(rule, what) {
-  if (!HOST || !rule.author) return;     // phones: the server pays the author from the death report
-  if (crowd.raceActive) return;          // phones are racing: the big screen's runner is just practice
-  crowd.awardPlayer(
-    rule.author.pid,
-    POINTS_LAW_STRIKES,
-    `Your Rule ${rule.id} ${what} the runner`,
-    `${rule.author.name}'s Rule ${rule.id} ${what} the runner (+${POINTS_LAW_STRIKES})`
-  );
-}
+// phones: the server pays the law's author from the death report; the big screen's runner is practice
+function rewardLaw() {}
 
 function showBanner(title, text, seconds = 3.5) {
   hud.bannerTitle.textContent = title;

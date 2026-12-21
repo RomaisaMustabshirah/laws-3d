@@ -20,15 +20,21 @@ proposed law: accepted, rejected, or accepted *as amended*.
 
 ## Run it
 
-No build step and nothing to install — only Python 3.7+.
+No build step and no packages: only [Node.js](https://nodejs.org) 20 or newer. On Windows, install it once with
+`winget install OpenJS.NodeJS.LTS`, then close and reopen cmd.
 
 ```bash
 cd laws
-python server.py
+node server.js
 ```
 
-- **Big screen:** open `http://localhost:8000` on the computer (projector, laptop). It judges every law,
-  shows the race board, the QR code and the rulebook. Its own runner is for practice.
+**The server is the Arbiter.** It judges every law the moment it's written, with the game's own rule engine
+(`js/rules.js`), keeps every point, and lifts the laws of players who leave. The game is always open:
+players can join, run and write laws with or without a big screen.
+
+- **Big screen (optional):** open `http://localhost:8000` on the computer (projector, laptop, TV). It shows the
+  course, the leaderboard, the QR code and the rulebook, and is the host's moderator panel: write laws for
+  free, repeal any law at any time, clear the rulebook, start a new game. Its own runner is for practice.
 - **Phones:** scan the QR code (press **J** for a big one), enter a name, then **▶ Enter the Culling** to run.
   **📜 Laws** in the corner goes back to writing laws. Laptops join the same way, with the same link, and run with the keyboard.
 - **Only the computer running the server is the big screen.** Any other phone or laptop that opens the main
@@ -53,7 +59,7 @@ winget install --id Cloudflare.cloudflared
 Then start the server with `--online`:
 
 ```bat
-python server.py --online
+node server.js --online
 ```
 
 It prints a link like `https://some-random-words.trycloudflare.com/join`, and the QR code on the big screen
@@ -78,14 +84,19 @@ address like `https://laws.onrender.com`. `render.yaml` holds the settings.
 1. On render.com, sign in with GitHub, choose **New → Blueprint**, and pick this repository.
 2. When it asks for **LAWS_HOST_KEY**, type a password only you know (e.g. `moon-river-42`).
 3. Wait for the deploy to finish. Render shows the address.
-4. **Big screen:** open `https://<your-address>/?host=<your password>`. Without the password, the address
-   opens the name board, like any player.
-5. **Players:** `https://<your-address>/join`, or the QR code on the big screen.
+4. **Players:** `https://<your-address>/join`. That's all they need, at any hour: the server judges the laws.
+5. **Big screen (optional, for a TV at a party or to moderate):** `https://<your-address>/?host=<your password>`.
+   Without the password, the address opens the name board, like any player.
+
+Not using the Blueprint? **New → Web Service**, pick the repo, Language **Node**, Build command
+`echo "nothing to install"`, Start command `node server.js`, Instance type **Free**, and add the environment
+variable `LAWS_HOST_KEY`.
 
 Free-plan limits: the server sleeps after 15 minutes with nobody connected and takes about a minute to wake;
 saved progress (points, return codes) resets when it sleeps or redeploys. Every push to GitHub redeploys it.
 
-`python -m http.server` still runs the game on its own, without the crowd.
+Without any server (e.g. `npx serve`, or the website's **Play solo now**), the big screen runs solo: you
+write the laws yourself in its Arbiter panel.
 
 Three.js, the QR code library and the fonts (Yuji Syuku and Shippori Mincho, SIL Open Font License) are bundled in `vendor/`, so it works offline.
 
@@ -243,14 +254,12 @@ island on the course belongs to one of them (its outline glows in that colony's 
 | | Points |
 |---|---|
 | Joining | start with **20** |
-| Proposing a law | costs **20** (only charged if the Arbiter accepts it) |
-| The runner dies on your colony's island | **+5** for every member |
-| Your law kills the runner or sends it home | **+15** for you |
+| Writing a law | costs **20** (only charged if the server accepts it) |
 
 
 Phones can write a law **in their own words**, pick a quick pick, or build one step by step
-(*when* → *then* → *for how long*). Laws are checked on the phone first, then judged by the game's rule
-engine — the game is always the authority.
+(*when* → *then* → *for how long*). Laws are checked on the phone first, then judged by the server with the
+same rule engine, so the two never disagree.
 
 **In your own words** (`js/words.js`): type the law however you like, e.g. *"Every 10 seconds, red turns to
 lava for 5 seconds"*, *"Touching blue sends you home"*, *"Gravity doubles"*, *"A wraith hunts the runners"*.
@@ -258,8 +267,8 @@ Under the box the phone shows how the game read it (*every 10 seconds → red be
 before you submit, or what words it understands if it couldn't read it. Unplayable laws are still rejected.
 
 **When a player leaves** (no page of theirs open for 60 seconds), the laws they wrote are lifted, so new
-players don't start under laws nobody is around to answer for. The feed says so. **Refreshing the big
-screen** doesn't lose any laws: the server still holds the rulebook and hands it back, locks and all.
+players don't start under laws nobody is around to answer for. The feed says so. The rulebook is
+saved with everyone's progress in `saves/players.json`, so it survives a server restart, locks and all.
 **New game** on the game screen resets everyone's points.
 
 ## Entering and saving progress
@@ -293,7 +302,8 @@ yourself in the Arbiter, in plain words.
 
 ```
 laws/
-├── server.py        crowd server: players, colonies, points (Python standard library only)
+├── server.js        game server and Arbiter: players, points, the rulebook (Node built-ins only)
+├── package.json     tells Node the js/ files are modules; `npm start` runs the server
 ├── index.html       big screen
 ├── join.html        phone: join, write laws, race board
 ├── play.html        phone: your own run

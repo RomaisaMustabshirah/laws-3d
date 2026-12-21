@@ -7,7 +7,7 @@
 
 export const COLORS = ['gray', 'red', 'blue', 'green'];
 
-// The three colonies (must match COLONIES in server.py). Each one rules a stretch of the course.
+// The three colonies (must match COLONIES in server.js). Each one rules a stretch of the course.
 export const COLONIES = [
   { id: 0, name: 'Amber', color: '#ffb020' },
   { id: 1, name: 'Violet', color: '#a970ff' },

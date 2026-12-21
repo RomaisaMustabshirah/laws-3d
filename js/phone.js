@@ -200,7 +200,7 @@ function renderRules(rules) {
     }
     const by = document.createElement('span');
     by.className = 'by';
-    by.textContent = r.author ? `— ${r.author.name} (${colonyOf(r.author.colony).name})` : '— the Arbiter';
+    by.textContent = r.author ? `— ${r.author.name} (${colonyOf(r.author.colony).name})` : '— the host';
     if (r.mine) by.textContent += ' · yours';
     if (r.kills) by.textContent += ` · ☠ ${r.kills}`;
     if (r.saves) by.textContent += ` · ✦ saved ${r.saves}`;
@@ -239,9 +239,9 @@ setInterval(tickRepeal, 1000);
 async function repeal(id) {
   const s = $('propose-status');
   try {
-    await post('/api/repeal', { pid: me.pid, ruleId: id });
-    s.textContent = `Asking the Arbiter to repeal Rule ${id}… (points are only taken if it goes through)`;
-    s.className = 'status';
+    const res = await post('/api/repeal', { pid: me.pid, ruleId: id });
+    s.textContent = `Rule ${id} has been repealed (−${res.price} points).`;
+    s.className = 'status good';
   } catch (e) {
     s.textContent = e.message;
     s.className = 'status bad';
@@ -459,9 +459,13 @@ async function propose() {
     return;
   }
   try {
-    await post('/api/propose', { pid: me.pid, rule });
-    s.textContent = 'Sent. The Arbiter is judging…';
-    s.className = 'status';
+    // the server judges at once and answers with the verdict
+    const res = await post('/api/propose', { pid: me.pid, rule });
+    onVerdict({ ok: res.ok, ruleId: res.ruleId, errors: res.errors || [], overrules: res.overrules || [] });
+    if (res.ok) {
+      $('w-text').value = '';
+      updatePreview();
+    }
   } catch (e) {
     s.textContent = e.message;
     s.className = 'status bad';

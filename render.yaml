@@ -1,12 +1,12 @@
 # Render blueprint: runs the Laws server online at a fixed address (https://<name>.onrender.com).
-# server.py uses only Python's standard library, so there is nothing to install.
+# server.js uses only Node's built-in modules, so there is nothing to install.
 services:
   - type: web
     name: laws
-    runtime: python
+    runtime: node
     plan: free
     buildCommand: echo "nothing to install"
-    startCommand: python server.py
+    startCommand: node server.js
     envVars:
       # the big screen's password: open https://<name>.onrender.com/?host=<this>
       - key: LAWS_HOST_KEY

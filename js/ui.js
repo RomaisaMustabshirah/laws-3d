@@ -43,8 +43,9 @@ export class UI {
     const submitWords = () => {
       const read = readLaw(words.value);
       if (!read.rule) { this.setStatus(words.value.trim() ? read.hint : 'Write a law first.', 'bad'); return; }
-      this.submit(onSubmit, read.rule);
-      if (this.status.className === 'good') { words.value = ''; showReading(); }
+      this.submit(onSubmit, read.rule).then(() => {
+        if (this.status.className === 'good') { words.value = ''; showReading(); }
+      });
     };
     document.getElementById('arb-submit').addEventListener('click', submitWords);
     words.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitWords(); });
@@ -60,15 +61,16 @@ export class UI {
       this.submit(onSubmit, raw);
     });
 
-    document.getElementById('clear').addEventListener('click', () => {
-      onClearRules();
-      this.setStatus('Rulebook cleared.', 'good');
+    document.getElementById('clear').addEventListener('click', async () => {
+      const res = await onClearRules();
+      if (res && res.ok === false) this.setStatus(res.error || 'Could not clear the rulebook.', 'bad');
+      else this.setStatus('Rulebook cleared.', 'good');
     });
   }
 
-  submit(onSubmit, raw) {
+  async submit(onSubmit, raw) {
     {
-      const result = onSubmit(raw);
+      const result = await onSubmit(raw);
       if (result.ok) {
         const over = result.overrules && result.overrules.length
           ? ` It overrules Rule ${result.overrules.join(', Rule ')}.`
@@ -105,8 +107,8 @@ export class UI {
       x.className = 'rule-x';
       x.type = 'button';
       x.dataset.id = String(r.id);
-      x.addEventListener('click', () => {
-        const res = this.onRepeal(r.id);
+      x.addEventListener('click', async () => {
+        const res = await this.onRepeal(r.id);
         if (res && !res.ok) this.setStatus(res.error, 'bad');
         else this.setStatus(`Rule ${r.id} has been repealed.`, 'good');
       });
@@ -154,9 +156,10 @@ export class UI {
       const r = this.shown.find((q) => String(q.id) === x.dataset.id);
       if (!r) continue;
       const left = Math.max(0, Math.ceil(LAW_LOCK_SECONDS - (now - r.addedAt) / 1000));
-      x.disabled = left > 0;
-      x.textContent = left > 0 ? `🔒 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '✕';
-      x.title = left > 0 ? 'A law can be repealed 90 seconds after it was added' : 'Repeal this law';
+      // the host may repeal at any time; the countdown shows when players will be able to
+      x.disabled = false;
+      x.textContent = left > 0 ? `✕ 🔒${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '✕';
+      x.title = left > 0 ? 'Repeal this law (players can repeal it once the lock runs out)' : 'Repeal this law';
     }
   }
 

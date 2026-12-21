@@ -1,4 +1,4 @@
-// player-link.js — a phone runner's link to server.py.
+// player-link.js — a phone runner's link to the server (server.js).
 // Receives the shared rulebook and the race board; reports this runner's stage and deaths.
 
 import { openLive } from './live.js';
@@ -30,7 +30,7 @@ export class PlayerLink {
     if (this.live) this.live.close();
     this.live = openLive({ pid: this.pid }, (msg) => {
       if (msg.type === 'you') { this.me = msg.player; this.h.onMe(this.me); }
-      if (msg.type === 'rulebook') this.h.onRulebook(msg.rules);
+      if (msg.type === 'rulebook') this.h.onRulebook(msg.rules, msg.gone || []);
       if (msg.type === 'race') this.h.onRace(msg.board);
       if (msg.type === 'award') this.h.onAward(`+${msg.amount} — ${msg.reason}`);
       if (msg.type === 'newgame') this.h.onNewGame();
