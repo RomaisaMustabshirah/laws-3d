@@ -2,21 +2,26 @@
 
 *A world governed by rules its player did not write.*
 
-A 3D race through endless floating ruins. Everyone joins from their phone and runs the course
-themselves — and everyone can spend points to rewrite the laws of the world they all run in —
-and every law is permanent. Rules stack, interact, and get exploited. An AI Arbiter judges each
-proposed law: accepted, rejected, or accepted *as amended*.
+A 3D race through endless floating ruins, played in the browser on phones and laptops. Everyone runs
+the course on their own screen, and everyone can spend points to write **laws** that change the world for
+every runner at once: red is lava, gravity doubles, a wraith hunts the runners. Laws stack, interact and
+get exploited. They can also be **repealed** (for a price), **overruled** by a newer law, and they're
+**lifted** when their author leaves the game.
+
+The **Arbiter** is the game server. It reads every law (written in plain words, picked from a list, or built
+step by step), refuses laws that would make the game unplayable, and accepts the rest on the spot.
 
 ## Status
 
-| Stage | What | State |
+| Part | What | State |
 |---|---|---|
-| 1 | 3D obstacle course (Three.js) + rule engine (rules added by hand) | ✅ |
-| 2 | Wind, fog, drifting blocks, inverted camera, sent-home rules; contradictions (newer law overrules older) | ✅ |
-| 3 | Crowd server: QR join, colonies, points, phone app | ✅ |
-| 3b | Everyone races on their phone through endless generated stages; live race board | ✅ |
-| 4 | The Arbiter: plain-language rules judged by an LLM | ⏳ |
-| 5 | Feel: cursed-domain look (sky, Arbiter's eye, floating ruins, hooded runner, bloom) ✅ · sound ⏳ |
+| Course | 3D runner in Three.js; endless generated stages; seal stones keep every stage winnable | ✅ |
+| Laws | Rule engine; triggers, stacking, overrules; cursed spirits; blessings (wards, banishing) | ✅ |
+| Writing laws | In your own words, quick picks, or step by step; unplayable laws refused | ✅ |
+| Crowd | Join by QR or link, return codes, colonies, points, repeals, leaderboard, pause | ✅ |
+| Server | The server is the Arbiter; online link (Cloudflare) or hosting (Render); progress and laws saved | ✅ |
+| Website | Front page on GitHub Pages with solo play | ✅ |
+| Next | Sound; email accounts with permanent progress (a database) | ⏳ |
 
 ## Run it
 
@@ -35,10 +40,12 @@ players can join, run and write laws with or without a big screen.
 - **Big screen (optional):** open `http://localhost:8000` on the computer (projector, laptop, TV). It shows the
   course, the leaderboard, the QR code and the rulebook, and is the host's moderator panel: write laws for
   free, repeal any law at any time, clear the rulebook, start a new game. Its own runner is for practice.
-- **Phones:** scan the QR code (press **J** for a big one), enter a name, then **▶ Enter the Culling** to run.
-  **📜 Laws** in the corner goes back to writing laws. Laptops join the same way, with the same link, and run with the keyboard.
-- **Only the computer running the server is the big screen.** Any other phone or laptop that opens the main
-  address is sent to the name board instead, and can't use the big screen's controls. Phones must be on the **same Wi-Fi** as the computer.
+- **Players:** scan the QR code (press **J** on the big screen for a big one) or open the link the server
+  prints, enter a name, then **Enter the Culling** to run. The **Laws** button during a run opens the laws
+  page over the paused game. Phones and laptops join the same way; laptops run with the keyboard.
+- **Only the computer running the server is the big screen** (or, on a hosted server, whoever opens it with
+  the host password). Any other phone or laptop that opens the main address gets the name board and can't
+  use the moderator controls. Without `--online` or hosting, players must be on the **same Wi-Fi**.
 
 If phones can't connect: set your Wi-Fi to **Private** in Windows, and allow port 8000 (in an administrator cmd):
 
@@ -72,7 +79,7 @@ automatically ask the server for updates once a second instead (`js/live.js`, `/
 Wi-Fi they stream as before. Both kinds of player play in the same game and see each other.
 
 **How many players:** the server was load-tested with 200 simulated players updating every second with
-no failures (median 84 ms; 100 players: median 24 ms). In practice the limits are elsewhere: a home Wi-Fi
+no failures (median answer 2 ms). In practice the limits are elsewhere: a home Wi-Fi
 router is comfortable with roughly 20–40 phones, and a free Cloudflare link allows 200 requests in flight at
 once, which suits about 100 players. The leaderboard sent out shows the top 20; everyone also sees their own rank.
 
@@ -93,7 +100,8 @@ Not using the Blueprint? **New → Web Service**, pick the repo, Language **Node
 variable `LAWS_HOST_KEY`.
 
 Free-plan limits: the server sleeps after 15 minutes with nobody connected and takes about a minute to wake;
-saved progress (points, return codes) resets when it sleeps or redeploys. Every push to GitHub redeploys it.
+saved progress (points, return codes, the rulebook) resets when it sleeps or redeploys. Every push to GitHub
+redeploys it.
 
 Without any server (e.g. `npx serve`, or the website's **Play solo now**), the big screen runs solo: you
 write the laws yourself in its Arbiter panel.
@@ -104,15 +112,16 @@ Three.js, the QR code library and the fonts (Yuji Syuku and Shippori Mincho, SIL
 
 | Key | Action |
 |---|---|
-| W A S D / arrows | Move (relative to the camera) |
+| W / S or ↑ / ↓ | Run forward / back |
+| A / D or ← / → | Turn (the camera follows the way you face) |
 | Space | Jump |
-| Mouse (click the world first) or Q / E | Turn the camera |
 | Scroll, or + / − keys | Zoom |
 | R | Restart the stage |
-| J | Show / hide the big join QR code |
-| Enter | Continue after a stage clear / round over |
+| Q | Change graphics quality (it also adjusts by itself) |
 | P or Esc | Pause / resume (players) |
-| L | Open the laws drawer, paused (players) |
+| L | Open the laws page over the paused run (players) |
+| J | Show / hide the big join QR code (big screen) |
+| Enter | Next stage after a clear (big screen's practice run) |
 
 Players can pause at any time with **❚❚**, and tapping **Laws** opens the laws page in a drawer over the game.
 Your own world stops while it's open, timers included, and **Back to the run** picks up exactly where you were.
@@ -152,10 +161,12 @@ A blessing can't also curse: wards and banishings can't share a law with kill, s
 | `when` | `always`, `jump`, `land`, `standstill:<sec>`, `touch:<color>`, `every:<sec>` |
 | `target` | `runner`, `tiles`, `world` |
 | `do` | `spawn` (`wraith` \| `spitter` \| `sentinel`) · `gravity`, `speed`, `jump`, `size` (multipliers; negative gravity flips it) · `wind` (push along +x, negative = other way) · `reverse`, `dark`, `fog`, `invert` (camera upside down) · `kill`, `restart` (sent back to start, not a death) · `becomes: { <color>: solid \| lava \| bouncy \| ice \| ghost \| drift }` |
-| `for` | `"permanent"` or seconds (0.5–30) |
+| `for` | `"permanent"` (the effect lasts as long as the law stands) or seconds (0.5–30) |
 
 Triggered permanent rules **stack**: "every jump makes you smaller" shrinks you a little more each jump,
-until you die and the stack resets. Rules themselves are never removed.
+until you die and the stack resets. A law stays in force until it's **repealed**, **overruled** by a newer
+law about the same color, **lifted** because its author left, or the host clears the rulebook or starts a
+new game.
 
 Colors: `gray`, `red`, `blue`, `green`.
 
@@ -170,7 +181,7 @@ Spirits are ranked by grade — Grade 1 is the most dangerous.
 | **Grade 2 Spitter** (`spitter`) | a floating eye over an island that spits cursed orbs | dodge the orbs, or stomp it |
 | **Grade 3 Sentinel** (`sentinel`) | a stone guardian patrolling the next island ahead | jump on its head to banish it |
 
-If a spirit kills the runner, the author of the law that summoned it earns **+15**. Spirits standing on an
+If a spirit kills another player's runner, the author of the law that summoned it earns **+10**. Spirits standing on an
 island vanish if a law turns that island to lava or ghost.
 
 **Repealing a law:** anyone can repeal any law — for a price — once it has stood for **90 seconds**
@@ -182,7 +193,7 @@ island vanish if a law turns that island to lava or ghost.
 | Someone else's law | **30** |
 | From the big screen | free (the host is the moderator) |
 
-A repealed law can't be proposed again for **2 minutes**. Spirits it summoned vanish with it.
+A repealed law can't be written again for **2 minutes**. Spirits it summoned vanish with it.
 
 **Laws may be deadly, but never unplayable.** The Arbiter keeps every stage winnable:
 - **Seal stones.** Every island carries golden seal stones (one in the middle; several along a walkway,
@@ -210,8 +221,8 @@ announcement reads *"RULE 4 OVERRULES RULE 1"*.
 
 When gravity flips, the runner falls up onto the underside of the sky and the camera rolls with it.
 
-The game only ever runs rules that pass `validateRule()` in `js/rules.js`. Nothing written by the
-Arbiter is executed as code.
+Every law passes `validateRule()` in `js/rules.js`, on the phone first and then on the server. Laws are
+data, never code: nothing a player writes is ever run as a program.
 
 ## The look
 
@@ -269,7 +280,7 @@ before you submit, or what words it understands if it couldn't read it. Unplayab
 **When a player leaves** (no page of theirs open for 60 seconds), the laws they wrote are lifted, so new
 players don't start under laws nobody is around to answer for. The feed says so. The rulebook is
 saved with everyone's progress in `saves/players.json`, so it survives a server restart, locks and all.
-**New game** on the game screen resets everyone's points.
+**New game** on the big screen puts everyone back to 20 points and stage 1, and forgets every law.
 
 ## Entering and saving progress
 
@@ -304,13 +315,17 @@ yourself in the Arbiter, in plain words.
 laws/
 ├── server.js        game server and Arbiter: players, points, the rulebook (Node built-ins only)
 ├── package.json     tells Node the js/ files are modules; `npm start` runs the server
-├── index.html       big screen
-├── join.html        phone: join, write laws, race board
-├── play.html        phone: your own run
-├── play.css
-├── style.css
-├── phone.css
-├── vendor/          Three.js + its bloom effect files, qrcode-generator (all MIT)
+├── render.yaml      settings for hosting on Render
+├── index.html       big screen: the course, leaderboard, rulebook, moderator panel
+├── join.html        the gate and the laws page: enter, write and repeal laws, standings
+├── play.html        your own run (phones and laptops)
+├── style.css        big screen
+├── phone.css        gate and laws page
+├── play.css         the run
+├── saves/           progress and the rulebook (created by the server; not in git)
+├── site/            the public website (GitHub Pages)
+├── .github/         the workflow that publishes the website
+├── vendor/          Three.js + its bloom effect files, qrcode-generator (MIT), fonts (SIL OFL)
 └── js/
     ├── main.js      game loop, input, third-person camera, rounds, HUD
     ├── world.js     Three.js scene, lights, blocks, how each rule looks
@@ -320,9 +335,9 @@ laws/
     ├── level.js     hand-made and generated stages, block behaviour
     ├── runner.js    movement, gravity, box collisions
     ├── rules.js     rule grammar, validation, engine
-    ├── presets.js   hand-written test rules
-    ├── ui.js        rulebook panel and manual Arbiter
-    ├── crowd.js        big screen ↔ server: QR, race board, proposals, awards
+    ├── presets.js   ready-made laws (quick picks)
+    ├── ui.js        big screen: rulebook panel and the Arbiter box
+    ├── crowd.js        big screen ↔ server: QR, leaderboard, rulebook, host actions
     ├── player-link.js  phone runner ↔ server: shared laws, progress, deaths
     ├── touch.js        thumbstick and jump button
     ├── live.js         live updates from the server, through any link (streams, or asks every second)
@@ -333,13 +348,13 @@ laws/
 ## Inspiration
 
 Laws is inspired by the **Culling Game** arc of *Jujutsu Kaisen* by Gege Akutami, in which players earn
-points and spend them to add permanent rules to the game they are trapped in — rules that others then
-exploit. Laws turns that idea into a live crowd game: the audience are the players, the rulebook is shared,
-and the world they write is one a single runner has to survive.
+points and spend them to add rules to the game they are trapped in, rules that others then exploit. Laws
+turns that idea into a live crowd game: everyone runs, everyone writes, and the rulebook is shared.
 
-What carries over: points for adding rules, rules that never go away, a game master that may reject or
-amend a rule that would end the game, colonies, and losing your power if your score stands still.
-Everything else — the world, the Arbiter, the spirits, the runner, the art — is original.
+What carries over: earning points and spending them to add rules, a game master that refuses a rule that
+would end the game, and colonies. Laws adds its own answers: laws can be repealed for a price, overruled,
+or lifted when their author leaves, and blessings can help instead of harm. Everything else (the world,
+the Arbiter, the spirits, the runner, the art) is original.
 
 Laws is a fan-inspired student project and is not affiliated with or endorsed by the creator or publishers
 of *Jujutsu Kaisen*.
