@@ -57,6 +57,11 @@ Laws can be deadly but never unplayable:
 - However laws stack, a jump always clears the widest gap.
 - Gravity can only flip for a while, not forever.
 
+Laws can be aimed and conditional too: "The leader's gravity doubles", "Teal runners are slower",
+"Everyone but me jumps lower", "Jumping while on red kills you", "Standing on blue for 2 seconds makes you
+fly". Every phone runs its own world, so a law aimed at the leader only changes the leader's. Safe ground
+(the start, the gate, seal stones) never counts as standing on a colour, so those laws can always be escaped.
+
 Blessings help everyone instead: a ward (2.5 seconds into every stage, no law can kill you for a few
 seconds), banishing every spirit, or turning a cursed colour back into plain ground.
 
@@ -131,6 +136,8 @@ Under the plain words, every law is a small piece of data:
   `restart`, `becomes: { <color>: solid | lava | bouncy | ice | ghost | drift }`,
   `spawn: wraith | spitter | sentinel`, `ward`, `banish`
 - `for`: `permanent` (as long as the law stands) or 0.5 to 30 seconds
+- `who` (optional): `all`, `leader`, `colony:0` / `1` / `2` (Amber, Violet, Teal), `others` (everyone but the author)
+- `while` (optional): `on:<color>`, only while standing on that colour
 - colours: gray, red, blue, green
 
 Laws are only ever data. Nothing a player writes runs as code. `validateRule()` in `js/rules.js` checks

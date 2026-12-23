@@ -4,6 +4,9 @@
 //   { "text": "...", "when": <trigger>, "target": <target>, "do": { <effects> }, "for": "permanent" | seconds }
 //
 // Triggers:  always | jump | land | standstill:<sec> | touch:<color> | every:<sec>
+// Who:       all (default) | leader | colony:<0|1|2> | others   (others = everyone but the law's author)
+// While:     on:<color>   only while the runner stands on that colour (safe ground never counts):
+//            "jumping while on red", "standing on blue for 2 seconds", "while on green, speed doubles"
 // Targets:   runner | tiles | world          (informational for now; effects define what they touch)
 // Effects:   gravity, speed, jump, size      → multipliers (gravity can be negative = flipped)
 //            wind                            → push along +x (negative = the other way), adds up
@@ -67,6 +70,8 @@ export function spiritTitle(type) {
   return s ? `Grade ${s.grade} ${s.name}` : type;
 }
 const TARGETS = ['runner', 'tiles', 'world'];
+const WHO_RE = /^(all|leader|others|colony:[012])$/;
+const WHILE_RE = new RegExp('^on:(' + COLORS.join('|') + ')$');
 
 // Final limits after all rules stack, so the game always stays playable-ish.
 export const LIMITS = {
@@ -113,6 +118,10 @@ export function validateRule(raw) {
   if (trig && trig.type === 'standstill' && (trig.arg < 0.5 || trig.arg > 30)) errors.push('standstill:<sec> must be 0.5–30.');
 
   const target = TARGETS.includes(raw.target) ? raw.target : 'runner';
+  const who = raw.who === undefined || raw.who === null || raw.who === '' ? 'all' : String(raw.who).trim();
+  if (!WHO_RE.test(who)) errors.push(`Unknown "who": "${who}". Use all, leader, others or colony:0–2.`);
+  const whileOn = raw.while ? String(raw.while).trim() : null;
+  if (whileOn && !WHILE_RE.test(whileOn)) errors.push(`Unknown "while": "${whileOn}". Use on:<color>.`);
 
   const d = raw.do;
   const clean = {};
@@ -197,14 +206,20 @@ export function validateRule(raw) {
   if (clean.banish && trig && trig.type === 'every' && trig.arg < BANISH_EVERY_MIN) {
     errors.push(`Banishing on a timer can come at most every ${BANISH_EVERY_MIN} seconds.`);
   }
-  if (trig && UNAVOIDABLE.includes(trig.type) && (clean.kill || clean.restart)) {
+  if (whileOn && trig && trig.type === 'touch') errors.push('A law can\'t need both touching one colour and standing on one. Keep one of them.');
+  if (whileOn && clean.ward) errors.push('A ward comes at the start of every stage: it can\'t depend on where you stand.');
+  if (whileOn && trig && trig.type === 'always' && (clean.spawn || clean.banish)) {
+    errors.push('Summoning or banishing needs a trigger, like jumping or standing still, not just standing on a colour.');
+  }
+  // standing on a colour can always be avoided (safe ground never counts), so it makes any law escapable
+  if (!whileOn && trig && UNAVOIDABLE.includes(trig.type) && (clean.kill || clean.restart)) {
     const what = clean.kill ? 'kills' : 'sends home';
     const when = { always: 'always', every: 'on a timer', land: 'on every landing', jump: 'on every jump' }[trig.type];
     errors.push(`Rejected: a law that ${what} the runner ${when} can't be escaped — it would end the game.`);
   }
 
   if (errors.length) return { ok: false, errors };
-  return { ok: true, errors: [], rule: { text, when: wardWhen, target, do: clean, for: duration } };
+  return { ok: true, errors: [], rule: { text, when: wardWhen, target, do: clean, for: duration, who, while: whileOn } };
 }
 
 function applyEffect(m, d, n, timed = false) {
@@ -259,6 +274,21 @@ export class RuleEngine {
     this.stageKey = null;
     this.clock = 0;
     this.nextId = 1;
+    this.self = { rank: null, colony: null };   // who this screen's runner is: for laws aimed at someone
+    this.ground = null;                          // the colour under the runner's feet right now
+  }
+
+  // does this law reach this screen's runner?
+  applies(r) {
+    if (r.who === 'leader') return this.self.rank === 1;
+    if (r.who === 'others') return !r.mine;
+    if (r.who && r.who.startsWith('colony:')) return this.self.colony === Number(r.who.slice(7));
+    return true;
+  }
+
+  // is the runner standing where the law asks? color: where it was at the moment of a jump or landing
+  standsOn(r, color = this.ground) {
+    return !r.while || color === r.while.slice(3);
   }
 
   // author: { pid, name, colony } for laws proposed from a phone; null for the manual Arbiter
@@ -321,7 +351,7 @@ export class RuleEngine {
   // Every ward law not yet used on this stage starts waking up, and is spent for this stage.
   startWards() {
     for (const r of this.rules) {
-      if (!r.do.ward || this.wardUsed.has(r.id)) continue;
+      if (!r.do.ward || this.wardUsed.has(r.id) || !this.applies(r)) continue;
       this.wardUsed.add(r.id);
       this.wardWaking.push({ rule: r, left: WARD_DELAY });
     }
@@ -354,8 +384,9 @@ export class RuleEngine {
   handle(event) {
     const actions = [];
     for (const r of this.rules) {
-      if (r.trig.type !== event.type) continue;
+      if (r.trig.type !== event.type || !this.applies(r)) continue;
       if (r.trig.type === 'touch' && r.trig.arg !== event.color) continue;
+      if (!this.standsOn(r, event.color)) continue;
       actions.push(...this.fire(r));
     }
     return actions;
@@ -380,12 +411,19 @@ export class RuleEngine {
     this.wardWaking = this.wardWaking.filter((w) => w.left > 0);
 
     for (const r of this.rules) {
+      const reaches = this.applies(r);
       if (r.trig.type === 'every') {
         while (this.clock >= r.nextAt) {
-          actions.push(...this.fire(r));
+          if (reaches && this.standsOn(r)) actions.push(...this.fire(r));
           r.nextAt += r.trig.arg;
         }
+      } else if (r.trig.type === 'always' && r.while && (r.do.kill || r.do.restart)) {
+        // "standing on red kills": it strikes the moment you step onto the colour
+        const on = reaches && this.standsOn(r);
+        if (on && !r.wasOn) actions.push(...this.fire(r));
+        r.wasOn = on;
       } else if (r.trig.type === 'standstill') {
+        if (!reaches || !this.standsOn(r)) { r.fired = false; continue; }
         if (runner.stillTime >= r.trig.arg && !r.fired) {
           r.fired = true;
           actions.push(...this.fire(r));
@@ -402,7 +440,8 @@ export class RuleEngine {
     const owner = {};          // color → id of the newest rule that decides it
     const out = new Map();
     for (const r of this.rules) {
-      if (r.trig.type !== 'always' || !r.do.becomes) continue;
+      // only laws for everyone, everywhere can contradict each other
+      if (r.trig.type !== 'always' || !r.do.becomes || (r.who && r.who !== 'all') || r.while) continue;
       for (const color of Object.keys(r.do.becomes)) {
         if (owner[color] !== undefined) out.set(owner[color], { by: r.id, color });
         owner[color] = r.id;
@@ -439,12 +478,13 @@ export class RuleEngine {
   mods() {
     const m = defaultMods();
     for (const r of this.rules) {
-      if (r.trig.type === 'always') applyEffect(m, r.do, 1);
+      if (!this.applies(r)) continue;
+      if (r.trig.type === 'always') { if (this.standsOn(r)) applyEffect(m, r.do, 1); }
       else if (r.stack > 0) applyEffect(m, r.do, r.stack);
     }
-    for (const t of this.timed) applyEffect(m, t.rule.do, 1, true);
+    for (const t of this.timed) if (this.applies(t.rule)) applyEffect(m, t.rule.do, 1, true);
     m.touchCursed = [...new Set(this.rules
-      .filter((r) => r.trig.type === 'touch' && (r.do.kill || r.do.restart))
+      .filter((r) => r.trig.type === 'touch' && (r.do.kill || r.do.restart) && this.applies(r))
       .map((r) => r.trig.arg))];
     return clampMods(m);
   }
@@ -466,5 +506,7 @@ export function summarize(rule) {
     }
   }
   const dur = rule.for === 'permanent' ? 'permanent' : `${rule.for}s`;
-  return `${rule.when} → ${parts.join(', ')} (${dur})`;
+  const who = rule.who && rule.who !== 'all' ? ` [${rule.who}]` : '';
+  const on = rule.while ? ` while ${rule.while}` : '';
+  return `${rule.when}${on} → ${parts.join(', ')} (${dur})${who}`;
 }

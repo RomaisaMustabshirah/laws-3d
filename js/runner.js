@@ -87,9 +87,10 @@ export class Runner {
     this.coyote = this.onGround ? COYOTE : Math.max(0, (this.coyote || 0) - dt);
     if (input.jumpPressed && (this.onGround || this.coyote > 0)) {
       this.coyote = 0;
+      const from = this.groundColor();                 // the colour you jumped from (for "jumping while on red")
       this.vel[1] = -down * PHYS.jump * mods.jump;
       this.onGround = false;
-      events.push({ type: 'jump' });
+      events.push({ type: 'jump', color: from });
     }
 
     // ---- move & collide, one axis at a time ----
@@ -99,7 +100,7 @@ export class Runner {
       this.pos[axis] += this.vel[axis] * dt;
       this.collide(axis, half, mods, down);
     }
-    if (this.onGround && !wasGround) events.push({ type: 'land' });
+    if (this.onGround && !wasGround) events.push({ type: 'land', color: this.groundColor() });
 
     // ---- contacts: hazards, exit, color touches ----
     const touchingNow = new Set();
@@ -137,6 +138,13 @@ export class Runner {
     if (died) events.push({ type: 'die', cause: died });
     else if (exit) events.push({ type: 'exit' });
     return events;
+  }
+
+  // the colour under your feet, or null: in the air, or on safe ground (the start, the gate, a seal stone),
+  // which never counts as a colour, so a law about standing on a colour can always be escaped
+  groundColor() {
+    const box = this.onGround ? this.groundBox : null;
+    return box && !box.sanctuary && box.color ? box.color : null;
   }
 
   collide(axis, half, mods, down) {

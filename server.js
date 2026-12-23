@@ -126,7 +126,7 @@ function codeMatches(secret, code) {
   return !!salt && sameSecret(hashCode(code, salt), secret);
 }
 
-const lawKey = (r) => JSON.stringify([r.when, r.do, r.for]);
+const lawKey = (r) => JSON.stringify([r.when, r.do, r.for, r.who || 'all', r.while || null]);
 const stageReward = (stage) => Math.min(RACE_STAGE_BASE + stage, RACE_STAGE_MAX);
 
 // ---------------------------------------------------------------- saving progress (and the rulebook)
@@ -137,7 +137,7 @@ function saveSnapshot() {
   return {
     players: [...players.values()].map((p) => Object.fromEntries(SAVED_FIELDS.map((k) => [k, p[k]]))),
     rulebook: lobby.engine.rules.map((r) => ({
-      id: r.id, text: r.text, when: r.when, target: r.target, do: r.do, for: r.for,
+      id: r.id, text: r.text, when: r.when, target: r.target, do: r.do, for: r.for, who: r.who, while: r.while,
       author: r.author, addedAt: r.addedAt,
     })),
   };
@@ -156,7 +156,7 @@ function applySaved(saved) {
     players.set(p.pid, p);
   }
   for (const r of (saved.rulebook || []).sort((a, b) => a.id - b.id)) {
-    const res = lobby.engine.add({ text: r.text, when: r.when, target: r.target, do: r.do, for: r.for }, r.author || null, r.id);
+    const res = lobby.engine.add({ text: r.text, when: r.when, target: r.target, do: r.do, for: r.for, who: r.who, while: r.while }, r.author || null, r.id);
     if (res.ok && r.addedAt) res.rule.addedAt = r.addedAt;
   }
   return [players.size, lobby.engine.rules.length];
@@ -261,7 +261,7 @@ function repealPrice(rule, pid) {
 function rulebookFor(g, pid) {
   const over = g.engine.overruled();
   return g.engine.rules.map((r) => ({
-    id: r.id, text: r.text, when: r.when, target: r.target, do: r.do, for: r.for,
+    id: r.id, text: r.text, when: r.when, target: r.target, do: r.do, for: r.for, who: r.who, while: r.while,
     author: r.author ? { name: r.author.name, colony: r.author.colony } : null,
     mine: !!(pid && r.author && r.author.pid === pid),
     overruledBy: over.has(r.id) ? over.get(r.id).by : null,

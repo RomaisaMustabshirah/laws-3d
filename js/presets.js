@@ -1,9 +1,13 @@
-// presets.js — hand-written rules for testing. In Stage 4 the Arbiter (LLM) writes these from plain words.
+// presets.js — the ready-made laws players can pick from.
 
 export const PRESETS = [
   { text: 'Gravity is halved.', when: 'always', target: 'world', do: { gravity: 0.5 }, for: 'permanent' },
   { text: 'Red is lava.', when: 'always', target: 'tiles', do: { becomes: { red: 'lava' } }, for: 'permanent' },
   { text: 'Every jump costs you a part of yourself.', when: 'jump', target: 'runner', do: { size: 0.85 }, for: 'permanent' },
+  { text: "The leader's gravity doubles.", when: 'always', target: 'runner', do: { gravity: 2 }, for: 'permanent', who: 'leader' },
+  { text: 'Jumping while on red kills you.', when: 'jump', target: 'runner', do: { kill: true }, for: 'permanent', while: 'on:red' },
+  { text: 'Stand on blue for 2 seconds and you can almost fly.', when: 'standstill:2', target: 'runner', do: { gravity: 0.35 }, for: 4, while: 'on:blue' },
+  { text: 'Every 30 seconds, everyone but me slows down for 8.', when: 'every:30', target: 'runner', do: { speed: 0.6 }, for: 8, who: 'others' },
   { text: 'Whoever stands still for three seconds becomes stone.', when: 'standstill:3', target: 'runner', do: { kill: true }, for: 'permanent' },
   { text: 'Every 10 seconds, left becomes right for 4 seconds.', when: 'every:10', target: 'runner', do: { reverse: true }, for: 4 },
   { text: 'Blue remembers how to bounce.', when: 'always', target: 'tiles', do: { becomes: { blue: 'bouncy' } }, for: 'permanent' },

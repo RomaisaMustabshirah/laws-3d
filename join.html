@@ -133,6 +133,15 @@
         </select>
       </div>
 
+      <label for="b-while">Only while standing on</label>
+      <div class="row">
+        <select id="b-while">
+          <option value="">anywhere</option>
+          <option value="red">red</option><option value="blue">blue</option>
+          <option value="green">green</option><option value="gray">gray</option>
+        </select>
+      </div>
+
       <label for="b-effect">Then</label>
       <div class="row">
         <select id="b-effect">
@@ -170,6 +179,18 @@
         </select>
         <select id="b-behaviour" class="small hidden">
           <option>lava</option><option>bouncy</option><option>ice</option><option>ghost</option><option>drift</option><option>solid</option>
+        </select>
+      </div>
+
+      <label for="b-who">Who it hits</label>
+      <div class="row">
+        <select id="b-who">
+          <option value="all">everyone</option>
+          <option value="leader">only the leader</option>
+          <option value="others">everyone but me</option>
+          <option value="colony:0">only Amber runners</option>
+          <option value="colony:1">only Violet runners</option>
+          <option value="colony:2">only Teal runners</option>
         </select>
       </div>
 

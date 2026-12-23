@@ -9,6 +9,8 @@
 //            going up or down · wind · darkness · fog · upside down · left and right swapped ·
 //            dying · being sent home · summoning a wraith / spitter / sentinel · a ward · banishing spirits
 //   how long for N seconds (default: forever)
+//   who      everyone (default) · the leader · Amber / Violet / Teal runners · everyone but me
+//   where    while on <color> · jumping from <color> · standing on <color> for N seconds
 // readLaw() returns { rule, understood: [plain-English parts] } or { rule: null, hint }.
 // The rule then goes through validateRule() like any other law.
 
@@ -30,6 +32,9 @@ function num(word) {
 
 // color words: "grey" is gray, "stone"/"rock" mean solid
 const COLOR_RE = new RegExp('\\b(' + [...COLORS, 'grey'].join('|') + ')\\b', 'g');
+const C = '(gray|grey|red|blue|green)';
+const colorOf = (w) => (w === 'grey' ? 'gray' : w);
+const COLONY_IDS = { amber: 0, violet: 1, teal: 2 };
 const BEHAVIOUR_WORDS = [
   [/\blava\b|\bburns?\b|\bfire\b|\bmolten\b/, 'lava'],
   [/\bice\b|\bicy\b|\bslippery\b|\bslides?\b|\bfrozen\b/, 'ice'],
@@ -66,6 +71,38 @@ export function readLaw(textIn) {
 
   let rest = s;
   let m;
+  let who = 'all';
+  let whoSaid = '';
+  let onColor = null;
+
+  // ---------------- who it's aimed at (taken out first, so "runners" isn't read as running speed)
+  if ((m = rest.match(/\b(?:everyone|everybody|all(?: the)?(?: runners| players)?|every runner|all runners)\s+(?:but|except|apart from|other than|besides)\s+me\b|\b(?:everyone|everybody) else\b|\bother runners\b|\bthe others\b/))) {
+    who = 'others';
+    whoSaid = 'everyone but you';
+    rest = rest.replace(m[0], ' ');
+  } else if ((m = rest.match(/\b(?:the\s+)?leaders?\b|\bwhoever (?:is )?(?:in )?first(?: place)?\b|\bwhoever leads\b|\bfirst place\b|\bwhoever is winning\b/))) {
+    who = 'leader';
+    whoSaid = 'only the leader';
+    rest = rest.replace(m[0], ' ');
+  } else if ((m = rest.match(/\b(amber|violet|teal)(?:\s+(?:runners?|players?|colony|colonists?|team|side))?\b/))) {
+    who = `colony:${COLONY_IDS[m[1]]}`;
+    whoSaid = `only ${m[1][0].toUpperCase() + m[1].slice(1)} runners`;
+    rest = rest.replace(m[0], ' ');
+  }
+
+  // ---------------- where: "standing on blue for 2 seconds", "jumping while on red", "while on green"
+  let standOn = null;
+  if ((m = rest.match(new RegExp('\\b(?:stand\\w*|stay\\w*|wait\\w*|linger\\w*)(?:\\s+still)?\\s+on\\s+(?:the\\s+|a\\s+)?' + C + '\\s+for\\s+' + NUM + '\\s*' + SEC)))) {
+    onColor = colorOf(m[1]);
+    standOn = num(m[2]);
+    rest = rest.replace(m[0], ' ');
+  } else if ((m = rest.match(new RegExp('\\b(jump\\w*|leap\\w*)\\s+(?:while\\s+|when\\s+)?(?:you(?:re| are)\\s+|standing\\s+)?(?:on|from|off)\\s+(?:the\\s+|a\\s+)?' + C + '\\b')))) {
+    onColor = colorOf(m[2]);
+    rest = rest.replace(m[0], ' when jumping ');
+  } else if ((m = rest.match(new RegExp('\\b(?:while|whilst|as long as|when(?:ever)?)\\s+(?:you(?:re| are)\\s+|standing\\s+|you stand\\s+|runners? (?:is |are )?)?on\\s+(?:the\\s+|a\\s+)?' + C + '\\b')))) {
+    onColor = colorOf(m[1]);
+    rest = rest.replace(m[0], ' ');
+  }
   // "stands still for 4 seconds" is a trigger, not a duration: read it first
   const stillRe = new RegExp('\\b(?:stand\\w*|stay\\w*|stop\\w*|wait\\w*|linger\\w*|idle)\\b(?:\\s+still)?\\s+(?:for\\s+)?' + NUM + '\\s*' + SEC);
   const still = rest.match(stillRe);
@@ -82,7 +119,10 @@ export function readLaw(textIn) {
   }
 
   // ---------------- when
-  if (still) {
+  if (standOn !== null) {
+    when = `standstill:${standOn}`;
+    whenSaid = `standing on ${onColor} for ${standOn} seconds`;
+  } else if (still) {
     when = `standstill:${num(still[1])}`;
     whenSaid = `standing still for ${num(still[1])} seconds`;
   } else if ((m = rest.match(new RegExp('\\bevery\\s+' + NUM + '\\s*' + SEC)))) {
@@ -143,6 +183,7 @@ export function readLaw(textIn) {
       else if (/\bheav(y|ier)\b/.test(rest)) add('gravity', 1.6, 'gravity ×1.6');
     }
   }
+  if (/\bfl(y|ies|ying|ight)\b|\bsoar\w*|\bweightless\b/.test(rest)) add('gravity', 0.35, 'you can almost fly (gravity ×0.35)');
   if (/\bspeed\b|\bfast\w*|\bslow\w*|\bquick\w*|\brun\w*\b/.test(rest)) {
     const x = multiplier(rest, 1.6, 0.6);
     if (x) add('speed', x, `speed ×${x}`);
@@ -194,7 +235,12 @@ export function readLaw(textIn) {
 
   if (doo.ward) dur = dur === 'permanent' ? 5 : dur;
   const rule = { text: text.slice(0, 100), when, target, do: doo, for: dur };
-  const parts = [whenSaid === 'always' ? (doo.ward ? 'at the start of every stage' : 'always') : whenSaid, said.join(', ')];
+  if (who !== 'all') rule.who = who;
+  if (onColor) rule.while = `on:${onColor}`;
+  let whenPart = whenSaid === 'always' ? (doo.ward ? 'at the start of every stage' : 'always') : whenSaid;
+  if (onColor && standOn === null) whenPart = whenSaid === 'always' ? `while on ${onColor}` : `${whenSaid} while on ${onColor}`;
+  const parts = [whenPart, said.join(', ')];
+  if (whoSaid) parts.unshift(whoSaid);
   if (dur !== 'permanent') parts.push(`for ${dur} seconds`);
   else parts.push('forever');
   return { rule, understood: parts };

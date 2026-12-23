@@ -108,6 +108,7 @@ function addRule(raw, author = null, id = null, lockLeft = null) {
   const result = engine.add(raw, author, id);
   if (result.ok) {
     const r = result.rule;
+    r.mine = !!raw.mine;                 // the server says which laws are this player's ("everyone but me")
     if (lockLeft !== null) r.addedAt = Date.now() - (LAW_LOCK_SECONDS - lockLeft) * 1000;
     // an "always" summoning: the spirit appears at once and haunts every life after
     if (r.trig.type === 'always' && r.do.spawn) enemies.spawn(r.do.spawn, r, state.level, state.runner, null, true);
@@ -282,6 +283,7 @@ const liveOnly = {
 const link = HOST ? null : new PlayerLink({
   onMe(me) {
     state.me = me;
+    engine.self = { rank: me.rank, colony: me.colony };    // for laws aimed at the leader or a colony
     showPoints(me.points);
     document.getElementById('hud').classList.toggle('private', !!me.room);
     pauser.showRoom(me);
@@ -735,6 +737,7 @@ function update(dt) {
   state.clock += dt;
   updateDrift(state.level, state.mods, state.clock, dt, state.runner);
   const events = state.runner.update(dt, readInput(dt), state.mods);
+  engine.ground = state.runner.groundColor();     // for laws about standing on a colour
 
   for (const ev of events) {
     world.onRunnerEvent(ev);     // squash, stretch

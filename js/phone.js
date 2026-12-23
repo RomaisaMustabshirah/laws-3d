@@ -248,6 +248,10 @@ function renderRules(rules) {
     by.className = 'by';
     by.textContent = r.author ? `— ${r.author.name} (${colonyOf(r.author.colony).name})` : '— the host';
     if (r.mine) by.textContent += ' · yours';
+    const aim = { leader: 'hits the leader', others: r.mine ? 'hits everyone but you' : 'hits everyone but its author' }[r.who]
+      || (r.who && r.who.startsWith('colony:') ? `hits ${colonyOf(Number(r.who.slice(7))).name} runners` : '');
+    if (aim) by.textContent += ` · ${aim}`;
+    if (r.while) by.textContent += ` · only on ${r.while.slice(3)}`;
     if (r.kills) by.textContent += ` · ☠ ${r.kills}`;
     if (r.saves) by.textContent += ` · ✦ saved ${r.saves}`;
     if (r.overruledBy) by.textContent += ` · overruled by Rule ${r.overruledBy}`;
@@ -408,6 +412,8 @@ function syncBuilder() {
   const when = $('b-when').value;
   $('b-when-sec').classList.toggle('hidden', when !== 'standstill' && when !== 'every');
   $('b-when-color').classList.toggle('hidden', when !== 'touch');
+  if (when === 'touch') $('b-while').value = '';           // touching a colour already says where
+  $('b-while').disabled = when === 'touch';
 
   const eff = $('b-effect').value;
   $('b-value').classList.toggle('hidden', !(eff in NUMBER_EFFECTS));
@@ -442,7 +448,10 @@ function buildRule() {
   const target = eff === 'becomes' ? 'tiles'
     : ['wind', 'dark', 'fog', 'invert', 'banish'].includes(eff) || eff.startsWith('spawn-') ? 'world' : 'runner';
   const dur = $('b-for').value === 'seconds' ? Number($('b-for-sec').value) || 5 : 'permanent';
-  return { text: $('b-text').value.trim(), when, target, do: doo, for: dur };
+  const rule = { text: $('b-text').value.trim(), when, target, do: doo, for: dur };
+  if ($('b-who').value !== 'all') rule.who = $('b-who').value;
+  if ($('b-while').value) rule.while = `on:${$('b-while').value}`;
+  return rule;
 }
 
 function currentRule() {
@@ -489,7 +498,7 @@ $('b-effect').addEventListener('change', () => {
   if (eff in NUMBER_EFFECTS) $('b-value').value = NUMBER_EFFECTS[eff];
 });
 
-for (const id of ['b-text', 'b-when', 'b-when-sec', 'b-when-color', 'b-effect', 'b-value', 'b-color', 'b-behaviour', 'b-for', 'b-for-sec']) {
+for (const id of ['b-text', 'b-when', 'b-when-sec', 'b-when-color', 'b-while', 'b-effect', 'b-value', 'b-color', 'b-behaviour', 'b-who', 'b-for', 'b-for-sec']) {
   $(id).addEventListener('input', () => {
     if (chosenPick !== null) {
       chosenPick = null;
