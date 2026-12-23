@@ -173,7 +173,7 @@ const roomUrl = () => `${location.origin}/join?room=${me.room}`;
 function renderRoom() {
   const inRoom = !!me.room;
   $('room-on').classList.toggle('hidden', !inRoom);
-  $('room-off').classList.toggle('hidden', inRoom || EMBEDDED);
+  $('room-off').classList.toggle('hidden', inRoom);
   document.body.classList.toggle('in-room', inRoom);
   if (!inRoom) return;
   $('room-url').value = roomUrl();
@@ -183,6 +183,8 @@ function renderRoom() {
 
 async function startRoom() {
   $('room-new').disabled = true;
+  // from the laws drawer in a run: the run reopens with the link ready on the pause screen
+  if (EMBEDDED) remember('laws-room-new', '1');
   try {
     await post('/api/room/new', { pid: me.pid });     // the page reloads into it when the server says so
   } catch (e) {

@@ -284,8 +284,7 @@ const link = HOST ? null : new PlayerLink({
     state.me = me;
     showPoints(me.points);
     document.getElementById('hud').classList.toggle('private', !!me.room);
-    const pp = document.getElementById('pause-private');
-    if (pp) pp.hidden = !me.room;
+    pauser.showRoom(me);
   },
   onRulebook: (rules, gone) => syncRulebook(rules, gone),
   onRace(board) {
@@ -561,9 +560,18 @@ const pauser = {
       <div id="pause" class="hidden">
         <p class="pause-title">Paused</p>
         <p id="pause-points" class="pause-points"></p>
-        <p id="pause-private" class="pause-points" hidden>In a private game</p>
+        <div id="pause-room-on" class="pause-room" hidden>
+          <p class="pause-points">Private game. Send your friends this link:</p>
+          <input id="pause-room-url" readonly aria-label="Link to this private game" />
+          <div class="pause-row">
+            <button id="pause-room-copy" class="pause-alt">Copy link</button>
+            <button id="pause-room-share" class="pause-alt" hidden>Share</button>
+          </div>
+        </div>
         <button id="pause-resume" class="pause-main">Resume</button>
         <button id="pause-laws" class="pause-alt">Laws</button>
+        <button id="pause-room-new" class="pause-alt" hidden>Play with friends privately</button>
+        <button id="pause-room-leave" class="pause-link" hidden>Leave, back to the public game</button>
         <button id="pause-sound" class="pause-alt"></button>
         <p class="pause-keys">P or Esc resumes, L opens the laws, M mutes</p>
       </div>
@@ -578,6 +586,33 @@ const pauser = {
     document.getElementById('laws-chip').onclick = () => this.openLaws();
     document.getElementById('pause-resume').onclick = () => this.resume();
     document.getElementById('pause-laws').onclick = () => this.openLaws();
+    // private games, from the pause screen
+    const roomUrl = () => `${location.origin}/join?room=${state.me.room}`;
+    document.getElementById('pause-room-new').onclick = async (e) => {
+      e.target.disabled = true;
+      try { sessionStorage.setItem('laws-room-new', '1'); } catch (err) { /* private mode */ }
+      const res = await link.post('/api/room/new', {});    // the run reloads into it when the server says so
+      if (!res || !res.room) { e.target.disabled = false; showToast("Couldn't start a private game. Try again."); }
+    };
+    document.getElementById('pause-room-copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(roomUrl()); } catch (err) {
+        const box = document.getElementById('pause-room-url');
+        box.select();
+        document.execCommand('copy');
+      }
+      const btn = document.getElementById('pause-room-copy');
+      btn.textContent = 'Copied';
+      setTimeout(() => { btn.textContent = 'Copy link'; }, 1800);
+    };
+    document.getElementById('pause-room-share').onclick = () => {
+      navigator.share({ title: 'Laws', text: 'Play Laws with me. Our private game:', url: roomUrl() }).catch(() => {});
+    };
+    document.getElementById('pause-room-leave').onclick = () => {
+      if (confirm('Leave this private game? Your points here stay behind, and it ends once everyone has left.')) {
+        link.post('/api/room/leave', {});
+      }
+    };
+    document.getElementById('pause-room-url').addEventListener('focus', (e) => e.target.select());
     const soundBtn = document.getElementById('pause-sound');
     const label = () => { soundBtn.textContent = isMuted() ? 'Sound: off' : 'Sound: on'; };
     soundBtn.onclick = () => toggleMute();
@@ -588,6 +623,25 @@ const pauser = {
       if (e.origin === location.origin && e.data && e.data.type === 'laws:close') this.closeLaws();
     });
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.pause(); });
+  },
+  // what the pause screen offers: start a private game, or the link to the one you're in
+  showRoom(me) {
+    if (!document.getElementById('pause-room-new')) return;
+    const inRoom = !!me.room;
+    document.getElementById('pause-room-new').hidden = inRoom;
+    document.getElementById('pause-room-leave').hidden = !inRoom;
+    document.getElementById('pause-room-on').hidden = !inRoom;
+    if (inRoom) {
+      document.getElementById('pause-room-url').value = `${location.origin}/join?room=${me.room}`;
+      document.getElementById('pause-room-share').hidden = !navigator.share;
+    }
+    // just started one from the run: open the pause screen with the link ready to send
+    let fresh = null;
+    try { fresh = sessionStorage.getItem('laws-room-new'); if (fresh) sessionStorage.removeItem('laws-room-new'); } catch (e) { /* private mode */ }
+    if (fresh && inRoom) {
+      this.closeLaws();
+      this.pause();
+    }
   },
   pause() {
     state.paused = true;

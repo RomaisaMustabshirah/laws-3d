@@ -181,3 +181,27 @@ html, body {
   content: "private"; margin-left: 10px; padding: 0 6px 1px;
   border: 1px solid #c63a24; color: #f0b4a6; font-size: 11px; letter-spacing: 0.06em; vertical-align: 3px;
 }
+
+/* private games on the pause screen */
+.pause-room { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 4px; }
+.pause-room[hidden] { display: none; }
+#pause-room-url {
+  width: min(320px, 80vw); box-sizing: border-box; padding: 9px; border-radius: 2px;
+  border: 1px solid rgba(233, 225, 207, 0.35); background: rgba(233, 225, 207, 0.08); color: #e9e1cf;
+  font-family: inherit; font-size: 13px;
+}
+.pause-row { display: flex; gap: 8px; width: min(320px, 80vw); }
+#pause .pause-row button { flex: 1; width: auto; }
+#pause .pause-link {
+  width: auto; padding: 4px; background: none; border: none; color: #cfc6b4;
+  text-decoration: underline; text-underline-offset: 3px; font-size: 13px;
+}
+
+/* the pause screen scrolls when it's taller than a phone held sideways, and tightens up */
+#pause { overflow-y: auto; justify-content: safe center; padding: 14px 0; box-sizing: border-box; }
+@media (max-height: 480px) {
+  #pause { gap: 6px; }
+  #pause button { padding: 9px; }
+  .pause-title { margin: 0 0 4px; font-size: 24px; }
+  .pause-points { margin: 0 0 4px; }
+}
