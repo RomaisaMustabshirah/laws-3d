@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Laws: the browser game where players write the rules</title>
-  <meta name="description" content="Laws is a free 3D crowd game for phones and laptops. Run an endless cursed course while everyone playing writes laws that change the world: red is lava, gravity doubles, a wraith hunts the runners. Play solo now or host a game night with friends." />
+  <meta name="description" content="Laws is a free 3D crowd game for phones and laptops. Run an endless cursed course while everyone playing writes laws that change the world: red is lava, gravity doubles, a wraith hunts the runners. Join the live game from any phone or laptop." />
   <link rel="canonical" href="https://romaisamustabshirah.github.io/laws-3d/" />
   <meta name="theme-color" content="#0e0c0a" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -32,7 +32,7 @@
     "image": "https://romaisamustabshirah.github.io/laws-3d/img/share.jpg",
     "genre": ["Party game", "Platformer"],
     "gamePlatform": ["Web browser", "Mobile phone"],
-    "playMode": ["SinglePlayer", "MultiPlayer"],
+    "playMode": "MultiPlayer",
     "applicationCategory": "Game",
     "operatingSystem": "Any",
     "isAccessibleForFree": true,
@@ -55,8 +55,8 @@
         laws: red is lava, gravity doubles, a wraith hunts the runners. Every law changes every runner's world
         the moment it's accepted.</p>
       <div class="actions">
-        <a class="stamp" href="play/">Play solo now</a>
-        <a class="plain" href="#friends">Play with friends</a>
+        <a class="stamp" href="https://laws-x3nm.onrender.com/join">Join the game</a>
+        <a class="plain" href="#night">How it works</a>
       </div>
       <p class="fine">Free. No download. Works on phones and laptops.</p>
     </div>
@@ -152,26 +152,10 @@
     <!-- ================================================================ play -->
     <section class="block play" id="play" aria-labelledby="playnow">
       <h2 id="playnow">Play</h2>
-      <div class="ways">
-        <div class="way">
-          <h3>Alone, right now</h3>
-          <p>Run the course and write the laws yourself, in the Arbiter beside the game. Keyboard: W and S to move,
-            A and D to turn, Space to jump.</p>
-          <a class="stamp" href="play/">Play solo now</a>
-        </div>
-        <div class="way" id="friends">
-          <h3>With friends</h3>
-          <p data-friends-ready hidden>Enter with a name and run. Everyone who joins shares the same world and the
-            same laws, from anywhere. If nobody has played for a while, the first load can take up to a minute
-            while the server wakes.</p>
-          <a class="stamp" data-friends-ready hidden href="#">Join a game</a>
-          <div data-friends-later>
-            <p>Playing together needs the game server. Run it from your laptop: everyone on your Wi-Fi scans the
-              code, and with one extra word anyone, anywhere, can join.</p>
-            <p><a href="https://github.com/RomaisaMustabshirah/laws-3d#run-it">How to host a game night</a></p>
-          </div>
-        </div>
-      </div>
+      <p>Laws is only played live: everyone who's in runs the same world under the same laws, from anywhere.
+        Enter with a name and a secret code, and you're in. If nobody has played for a while, the first load can
+        take up to a minute while the server wakes up.</p>
+      <p><a class="stamp" href="https://laws-x3nm.onrender.com/join">Join the game</a></p>
       <figure class="shot small">
         <img src="img/world.jpg" width="942" height="528" loading="lazy"
              alt="The big screen: a lava-red island glows ahead of the runner under the giant eye." />
@@ -187,16 +171,5 @@
     <p>Built with Three.js. Lettering in Yuji Syuku and Shippori Mincho.</p>
   </footer>
 
-  <script>
-    // The game server's address (on Render). The "With friends" button links straight to it.
-    // Set it to '' to go back to the "how to host a game night" text.
-    const FRIENDS_SERVER = 'https://laws-x3nm.onrender.com';
-    if (FRIENDS_SERVER) {
-      for (const el of document.querySelectorAll('[data-friends-ready]')) el.hidden = false;
-      for (const el of document.querySelectorAll('[data-friends-later]')) el.hidden = true;
-      const join = document.querySelector('a[data-friends-ready]');
-      join.href = FRIENDS_SERVER.replace(/\/$/, '') + '/join';
-    }
-  </script>
 </body>
 </html>

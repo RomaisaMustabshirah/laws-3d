@@ -517,35 +517,6 @@ body:not(.fullview) .jump-btn { width: 64px; height: 64px; font-size: 11px; righ
 body:not(.fullview) .stick-zone { top: 40px; }
 #overlay { cursor: pointer; }
 
-/* ================================================================ solo entry (website, no server) */
-#solo-gate {
-  position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px;
-  background: rgba(8, 7, 6, 0.86);
-}
-.solo-card {
-  width: min(400px, 100%); padding: 24px 24px 20px;
-  background: #e9e1cf; color: #1b1714; font-family: "Shippori Mincho", Georgia, serif;
-  box-shadow: 0 30px 60px -28px rgba(0, 0, 0, 0.95);
-}
-.solo-title { margin: 2px 0 6px; font-size: 52px; font-weight: 400; line-height: 1; color: #1b1714; }
-.solo-lede { margin: 0 0 16px; font-size: 16px; }
-.solo-card label { display: block; font-size: 13px; color: #7a6f61; margin: 0 0 4px; }
-#solo-name {
-  width: 100%; box-sizing: border-box; padding: 6px 2px; margin: 0 0 16px;
-  background: transparent; color: #1b1714; border: none; border-bottom: 1.5px solid #1b1714; border-radius: 0;
-  font-family: inherit; font-size: 22px;
-}
-#solo-name:focus { outline: none; border-bottom-color: #c63a24; }
-.solo-go {
-  width: 100%; margin: 0; padding: 13px; border: none; border-radius: 2px; cursor: pointer;
-  background: #c63a24; color: #e9e1cf; font-family: inherit; font-weight: 700; font-size: 17px; letter-spacing: 0.08em;
-}
-.solo-alt {
-  width: 100%; margin: 8px 0 0; padding: 10px; border: 1px solid #1b1714; border-radius: 2px; cursor: pointer;
-  background: transparent; color: #1b1714; font-family: inherit; font-size: 15px;
-}
-.solo-note { margin: 14px 0 0; font-size: 13px; line-height: 1.45; color: #6c6357; }
-
 /* ================================================================ small screens (not full view) */
 @media (max-width: 760px) {
   main { padding: 8px 10px 20px; gap: 12px; }
@@ -561,4 +532,23 @@ body:not(.fullview) .stick-zone { top: 40px; }
   body.fullview #hud-stats { flex: 0 0 auto; text-align: right; }
   body.fullview #hud-zone { order: 3; flex: 1 1 100%; }
   body.fullview #fv-bar { top: max(62px, calc(env(safe-area-inset-top) + 54px)); }
+}
+
+
+/* no server: Laws is only played live */
+#live-only {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(12, 11, 10, 0.82);
+}
+.live-card {
+  width: min(380px, 88vw); padding: 26px 26px 22px;
+  background: #e9e1cf; color: #1b1714; font-family: "Shippori Mincho", Georgia, serif; font-size: 16px; line-height: 1.5;
+}
+.live-title { margin: 0 0 8px; font-family: "Yuji Syuku", serif; font-weight: 400; font-size: 52px; line-height: 1; }
+.live-card p { margin: 0 0 18px; }
+.live-card code { background: rgba(27, 23, 20, 0.08); padding: 1px 5px; }
+.live-go {
+  display: block; padding: 13px; text-align: center; text-decoration: none;
+  background: #c63a24; color: #e9e1cf; font-weight: 700; letter-spacing: 0.08em;
 }

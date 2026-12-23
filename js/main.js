@@ -100,8 +100,7 @@ const cam = {
 
 // ---------------------------------------------------------------- laws
 // The server is the Arbiter: it judges every law and sends everyone the rulebook. Each screen applies
-// that rulebook to its own world (syncRulebook). Only with no server at all (solo on the website)
-// does the big screen judge laws itself.
+// that rulebook to its own world (syncRulebook).
 
 // Apply a law to this screen's world. id: the server's number for it.
 function addRule(raw, author = null, id = null, lockLeft = null) {
@@ -182,11 +181,11 @@ const crowd = HOST ? new Crowd({
     clearAllRules();
     showBanner('A NEW GAME', 'The world is innocent again.');
   },
-  onOffline: () => soloGate.show(),         // no server: a solo run (e.g. the website)
+  onOffline: () => liveOnly.show(),         // no server: point to the live game
 }) : null;
 
 // ---------------------------------------------------------------- full view (big screen page)
-// ⤢ fills the screen with the game: on a TV, or on a phone playing solo on the website.
+// ⤢ fills the screen with the game: on a TV, or on a phone.
 // In full view the Laws button opens the rulebook and the Arbiter box over the paused game.
 const fullview = {
   on: false,
@@ -255,48 +254,28 @@ const fullview = {
   },
 };
 
-// ---------------------------------------------------------------- the solo entry (no server)
-// With no server there are no accounts: your name and deepest stage stay on this device.
-const soloGate = {
-  el: null,
+// ---------------------------------------------------------------- no server: Laws is only played live
+// Opened without a game server (the website, or a laptop that hasn't started one): no game, just the way in.
+const LIVE_GAME = 'https://laws-x3nm.onrender.com';
+const liveOnly = {
   show() {
-    if (!HOST || this.el) return;
-    let name = '', best = 1;
-    try {
-      name = localStorage.getItem('laws-solo-name') || '';
-      best = Math.max(1, Number(localStorage.getItem('laws-solo-best')) || 1);
-    } catch (e) { /* private mode */ }
+    if (!HOST || document.getElementById('live-only')) return;
+    const local = ['localhost', '127.0.0.1', ''].includes(location.hostname) || /^192\.168\.|^10\./.test(location.hostname);
     const el = document.createElement('div');
-    el.id = 'solo-gate';
-    el.innerHTML = `
-      <div class="solo-card">
-        <h2 class="solo-title">Laws</h2>
-        <p class="solo-lede">Write the laws, then survive them.</p>
-        <label for="solo-name">Your name</label>
-        <input id="solo-name" maxlength="16" autocomplete="nickname" placeholder="your name" />
-        <button id="solo-go" class="solo-go">Start running</button>
-        <button id="solo-continue" class="solo-alt" hidden>Continue from Stage ${best}</button>
-        <p class="solo-note">Solo. Your name and best stage stay on this device.</p>
-      </div>`;
+    el.id = 'live-only';
+    el.innerHTML = local
+      ? `<div class="live-card">
+           <h2 class="live-title">Laws</h2>
+           <p>The game server isn't running. Start it in this folder with <code>node server.js</code>, then reload.</p>
+           <a class="live-go" href="${LIVE_GAME}/join">Or join the live game</a>
+         </div>`
+      : `<div class="live-card">
+           <h2 class="live-title">Laws</h2>
+           <p>Laws is played live, with everyone in the same world.</p>
+           <a class="live-go" href="${LIVE_GAME}/join">Join the game</a>
+         </div>`;
     document.body.appendChild(el);
-    this.el = el;
     state.paused = true;
-    const input = el.querySelector('#solo-name');
-    input.value = name;
-    if (best > 1) el.querySelector('#solo-continue').hidden = false;
-    const go = (stage) => {
-      const n = input.value.trim().slice(0, 16) || 'Runner';
-      try { localStorage.setItem('laws-solo-name', n); } catch (e) { /* private mode */ }
-      state.soloName = n;
-      el.remove();
-      state.paused = false;
-      if (stage > 1) loadStage(stage - 1);
-      if (COARSE) fullview.enter();             // phones: straight into full screen (needs this tap)
-      showToast(`Good luck, ${n}.`);
-    };
-    el.querySelector('#solo-go').onclick = () => go(1);
-    el.querySelector('#solo-continue').onclick = () => go(best);
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(1); });
   },
 };
 
@@ -322,7 +301,7 @@ const link = HOST ? null : new PlayerLink({
   onFeed() {},
 });
 // thumbstick + jump: always on the phone run page; on the big screen page only on touch screens
-// (e.g. the website's solo game on a phone)
+// (e.g. the big screen opened on a tablet)
 const COARSE = matchMedia('(pointer: coarse)').matches;
 const touchRoot = document.getElementById('touch') || (() => {
   const d = document.createElement('div');
@@ -714,10 +693,6 @@ function update(dt) {
       if (HOST) {
         crowd.nextRound();
         showOverlay('STAGE CLEAR', `${COARSE ? 'Tap' : 'Enter'} for the next stage`);
-        try {     // solo: remember the deepest stage on this device
-          const best = Number(localStorage.getItem('laws-solo-best')) || 1;
-          if (state.stageIndex + 2 > best) localStorage.setItem('laws-solo-best', String(state.stageIndex + 2));
-        } catch (e) { /* private mode */ }
       } else {
         // phones go straight on: the race doesn't wait
         showOverlay(`STAGE ${state.stageIndex + 1} CLEARED`, 'Deeper…');

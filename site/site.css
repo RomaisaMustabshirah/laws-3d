@@ -1,10 +1,10 @@
 /* The Laws website. The same ink, paper and seal as the game. */
 
-@font-face { font-family: "Yuji Syuku"; src: url("play/vendor/fonts/yuji-syuku-latin-400-normal.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Yuji Syuku"; src: url("play/vendor/fonts/yuji-syuku-ho.woff2") format("woff2"); unicode-range: U+6CD5; font-display: block; }
-@font-face { font-family: "Shippori Mincho"; src: url("play/vendor/fonts/shippori-mincho-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Shippori Mincho"; src: url("play/vendor/fonts/shippori-mincho-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
-@font-face { font-family: "Shippori Mincho"; src: url("play/vendor/fonts/shippori-mincho-latin-800-normal.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "Yuji Syuku"; src: url("fonts/yuji-syuku-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Yuji Syuku"; src: url("fonts/yuji-syuku-ho.woff2") format("woff2"); unicode-range: U+6CD5; font-display: block; }
+@font-face { font-family: "Shippori Mincho"; src: url("fonts/shippori-mincho-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Shippori Mincho"; src: url("fonts/shippori-mincho-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Shippori Mincho"; src: url("fonts/shippori-mincho-latin-800-normal.woff2") format("woff2"); font-weight: 800; font-display: swap; }
 
 :root {
   --ink: #0e0c0a;
@@ -153,11 +153,6 @@ main { max-width: 1160px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 48px); }
 .refused span { color: var(--ash); font-size: 15px; }
 
 /* play */
-.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border-top: 1px solid var(--rule); }
-.way { padding: 26px 32px 30px 0; }
-.way + .way { padding-left: 32px; border-left: 1px solid var(--rule); }
-.way p { color: var(--ash); font-size: 16px; }
-.way .stamp { margin-top: 6px; }
 
 footer {
   max-width: 1160px; margin: clamp(64px, 10vw, 120px) auto 0;
@@ -177,9 +172,6 @@ footer p { max-width: 80ch; }
 @media (max-width: 600px) {
   body { font-size: 17px; }
   .steps { grid-template-columns: 1fr; }
-  .ways { grid-template-columns: 1fr; }
-  .way, .way + .way { padding: 22px 0; border-left: none; }
-  .way + .way { border-top: 1px solid var(--rule); }
   .reads td:first-child { width: 50%; font-size: 16px; }
   .sheet { padding: 20px 18px 30px; }
   .book .law { font-size: 18px; }

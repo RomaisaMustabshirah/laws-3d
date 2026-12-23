@@ -64,9 +64,7 @@ export class Crowd {
       document.getElementById('join-label').textContent = info.online
         ? 'Anyone, anywhere joins at' : 'Phones on the same Wi-Fi join at';
     } catch (e) {
-      this.setStatus(/\.github\.io$/.test(location.hostname)
-        ? 'Solo mode: write laws yourself in the Arbiter below. Playing with friends needs the game server: see the Laws website.'
-        : 'Offline: start the server with  node server.js  to let players join.', false);
+      this.setStatus('Offline: start the server with  node server.js  to let players join.', false);
       if (this.h.onOffline) this.h.onOffline();
       return;
     }

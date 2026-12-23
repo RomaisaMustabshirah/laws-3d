@@ -7,8 +7,8 @@ lava, gravity doubles, a wraith starts hunting the runners. You're bound by your
 It started from [Crowdcast](https://github.com/jhanliufu-personal/Crowdcast) and the Culling Game in
 *Jujutsu Kaisen*.
 
-Play with friends: https://laws-x3nm.onrender.com/join
-Play solo, and read more: https://romaisamustabshirah.github.io/laws-3d/
+Laws is only played live, everyone in the same world. Join at https://laws-x3nm.onrender.com/join
+More about it: https://romaisamustabshirah.github.io/laws-3d/
 
 ## How a game goes
 
@@ -64,7 +64,7 @@ Names and law text go through a word filter (English and Roman Urdu) before anyo
 | M | sound on/off |
 | scroll, +/− | zoom |
 | R | restart the stage |
-| F | full screen (big screen and solo) |
+| F | full screen (big screen) |
 | J | big QR code (big screen) |
 
 On a phone: drag on the left half to move, tap JUMP on the right, pinch to zoom.
@@ -103,8 +103,9 @@ needs two environment variables:
 The server creates its own tables. Free servers sleep after 15 minutes with nobody on, and the first person
 to open the link waits up to a minute while it wakes.
 
-The website (`site/`) is published to GitHub Pages by `.github/workflows/pages.yml`, which also copies the
-game to `/play/` for solo play without a server.
+The website (`site/`) is published to GitHub Pages by `.github/workflows/pages.yml`. It's only the front
+page: the game itself is played on the server. Opened anywhere without a server, the game points to the live
+one instead.
 
 ## Writing laws as data
 
