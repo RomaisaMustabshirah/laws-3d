@@ -28,7 +28,7 @@ html, body {
 #banner-title { font-size: 15px; }
 #banner-text { font-size: 15px; }
 #overlay-title { font-size: 28px; text-align: center; }
-#toast { bottom: auto; top: 46px; }
+#toast { bottom: auto; top: 108px; }
 
 /* fonts shared with the phone pages */
 @font-face { font-family: "Shippori Mincho"; src: url("vendor/fonts/shippori-mincho-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
@@ -38,7 +38,7 @@ html, body {
 /* the two chips at the top left: pause and laws */
 .run-chip {
   position: absolute; z-index: 5;
-  top: max(34px, calc(env(safe-area-inset-top) + 26px));
+  top: max(54px, calc(env(safe-area-inset-top) + 46px));   /* below the top line ("Stage 5" in brush letters) */
   width: auto; margin: 0; padding: 7px 13px;
   background: rgba(12, 11, 10, 0.72); color: #e9e1cf;
   border: 1px solid rgba(233, 225, 207, 0.35); border-radius: 2px;
@@ -110,7 +110,8 @@ html, body {
   #hud-stage { flex: 1 1 60%; }
   #hud-stats { flex: 0 0 auto; text-align: right; }
   #hud-zone { order: 3; flex: 1 1 100%; }
-  .run-chip { top: max(58px, calc(env(safe-area-inset-top) + 50px)); }
+  .run-chip { top: max(80px, calc(env(safe-area-inset-top) + 72px)); }
+  #toast { top: 132px; }
 }
 
 /* ---------------- touch controls ---------------- */
