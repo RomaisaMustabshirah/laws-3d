@@ -1,7 +1,6 @@
-# Publishes the Laws website to GitHub Pages on every push to main:
-#   site/            → https://romaisamustabshirah.github.io/laws-3d/        (the front page)
-#   the game files   → https://romaisamustabshirah.github.io/laws-3d/play/   (solo play, no server needed)
-# One-time setup: repository Settings → Pages → Source: "GitHub Actions".
+# Publishes the Laws website (site/) to GitHub Pages on every push to main:
+#   https://romaisamustabshirah.github.io/laws-3d/
+# The game itself is only played live, on the server.
 name: Publish website
 
 on:
@@ -27,12 +26,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Put the site and the game together
+      - name: Put the site together
         run: |
-          mkdir -p _site/play
+          mkdir -p _site
           cp -r site/. _site/
-          cp index.html style.css _site/play/
-          cp -r js vendor _site/play/
           touch _site/.nojekyll
 
       - uses: actions/configure-pages@v5
