@@ -178,6 +178,17 @@ export const sound = {
     noise({ decay: 0.35, gain: 0.08, freq: 3000, sweepTo: 600, q: 3 });
     bell(1046.5, { at: 0.05, gain: 0.05, length: 0.6 });
   },
+  sizzle() {
+    if (!ready()) return;
+    noise({ decay: 0.22, gain: 0.06, freq: 4200, q: 1.5, sweepTo: 1800 });
+    tone(150, { decay: 0.12, gain: 0.05, slideTo: 80 });
+  },
+  freeze() {
+    if (!ready()) return;
+    // a cold glassy crack
+    [1568, 2093, 2637].forEach((f, i) => tone(f, { at: i * 0.03, decay: 0.5, gain: 0.03 }));
+    noise({ decay: 0.18, gain: 0.05, freq: 6000, q: 3 });
+  },
   // a quieter world while the game is paused
   hush(on) {
     if (!ctx || !drone) return;

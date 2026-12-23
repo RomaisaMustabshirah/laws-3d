@@ -10,7 +10,9 @@
 //            dying · being sent home · summoning a wraith / spitter / sentinel · a ward · banishing spirits
 //   how long for N seconds (default: forever)
 //   who      everyone (default) · the leader · Amber / Violet / Teal runners · everyone but me
-//   where    while on <color> · jumping from <color> · standing on <color> for N seconds
+//   where    while on <color> · jumping from <color> · standing on <color> for N seconds ·
+//            in Amber / Violet / Teal territory
+//   also     lava raining on <color> · freezing
 // readLaw() returns { rule, understood: [plain-English parts] } or { rule: null, hint }.
 // The rule then goes through validateRule() like any other law.
 
@@ -74,6 +76,23 @@ export function readLaw(textIn) {
   let who = 'all';
   let whoSaid = '';
   let onColor = null;
+
+  // ---------------- where: in a colony's territory ("everyone in Teal territory freezes")
+  let zone = null;
+  if ((m = rest.match(/\b(?:everyone|everybody|all(?: the)?(?: runners| players)?|runners|players|anyone|whoever is)?\s*(?:on|in|inside|standing in|standing on)\s+(?:the\s+)?(amber|violet|teal)(?:s)?\s+(?:territory|territories|land|lands|ground|islands?|zone|side)\b/))) {
+    zone = COLONY_IDS[m[1]];
+    rest = rest.replace(m[0], ' ');
+  }
+
+  // ---------------- lava rain: "it rains lava on blue", "lava falls on red"
+  let rainOn = null;
+  if ((m = rest.match(new RegExp('\\b(?:it\\s+)?(?:rains?|raining|pours?|pouring|showers?)\\s+(?:lava|fire|magma|molten \\w+)\\s+(?:down\\s+)?(?:on|onto|over|upon)\\s+(?:the\\s+|every\\s+|all\\s+)?' + C + '\\b')))
+      || (m = rest.match(new RegExp('\\b(?:lava|fire|magma)(?:\\s+rain)?\\s+(?:rains?|raining|falls?|falling|pours?|pouring|drops?|dropping|showers?)?\\s*(?:down\\s+)?(?:on|onto|over|upon)\\s+(?:the\\s+|every\\s+|all\\s+)?' + C + '\\b')))) {
+    if (/rain|fall|pour|drop|shower/.test(m[0])) {
+      rainOn = colorOf(m[1]);
+      rest = rest.replace(m[0], ' ');
+    }
+  }
 
   // ---------------- who it's aimed at (taken out first, so "runners" isn't read as running speed)
   if ((m = rest.match(/\b(?:everyone|everybody|all(?: the)?(?: runners| players)?|every runner|all runners)\s+(?:but|except|apart from|other than|besides)\s+me\b|\b(?:everyone|everybody) else\b|\bother runners\b|\bthe others\b/))) {
@@ -211,6 +230,11 @@ export function readLaw(textIn) {
     add('reverse', true, 'left and right swap');
   }
 
+  if (rainOn) { add('rain', rainOn, `lava rains on ${rainOn}`); target = 'world'; }
+  if (/\bfr(?:eeze|eezes|eezing|oze|ozen)\b|\bcan(?:no|)?t move\b|\bparaly\w*|\bstuck in place\b|\bstand frozen\b/.test(rest)) {
+    add('freeze', true, 'frozen: no moving or jumping');
+  }
+
   // spirits
   if (/\bwraith\w*|\bhunt\w*|\bchas\w*/.test(rest)) { add('spawn', 'wraith', 'a Grade 1 Wraith is summoned'); target = 'world'; }
   else if (/\bspitter\w*|\bspit\w*|\borbs?\b/.test(rest)) { add('spawn', 'spitter', 'a Grade 2 Spitter is summoned'); target = 'world'; }
@@ -234,11 +258,20 @@ export function readLaw(textIn) {
   }
 
   if (doo.ward) dur = dur === 'permanent' ? 5 : dur;
+  // a freeze needs a when and a length: if none was given, every 20 seconds for 3
+  if (doo.freeze) {
+    if (dur === 'permanent') dur = 3;
+    if (when === 'always') { when = 'every:20'; whenSaid = 'every 20 seconds'; }
+  }
+  if (zone !== null && !onColor) onColor = null;
   const rule = { text: text.slice(0, 100), when, target, do: doo, for: dur };
   if (who !== 'all') rule.who = who;
   if (onColor) rule.while = `on:${onColor}`;
+  else if (zone !== null) rule.while = `zone:${zone}`;
+  const zoneName = zone !== null ? ['Amber', 'Violet', 'Teal'][zone] : null;
   let whenPart = whenSaid === 'always' ? (doo.ward ? 'at the start of every stage' : 'always') : whenSaid;
   if (onColor && standOn === null) whenPart = whenSaid === 'always' ? `while on ${onColor}` : `${whenSaid} while on ${onColor}`;
+  else if (zoneName) whenPart = whenSaid === 'always' ? `while in ${zoneName} territory` : `${whenSaid}, for whoever is in ${zoneName} territory`;
   const parts = [whenPart, said.join(', ')];
   if (whoSaid) parts.unshift(whoSaid);
   if (dur !== 'permanent') parts.push(`for ${dur} seconds`);

@@ -133,12 +133,14 @@
         </select>
       </div>
 
-      <label for="b-while">Only while standing on</label>
+      <label for="b-while">Only while standing in</label>
       <div class="row">
         <select id="b-while">
           <option value="">anywhere</option>
           <option value="red">red</option><option value="blue">blue</option>
           <option value="green">green</option><option value="gray">gray</option>
+          <option value="zone:0">Amber territory</option><option value="zone:1">Violet territory</option>
+          <option value="zone:2">Teal territory</option>
         </select>
       </div>
 
@@ -153,12 +155,14 @@
             <option value="reverse">left and right swap</option>
             <option value="kill">the runner dies</option>
             <option value="restart">the runner is sent home</option>
+            <option value="freeze">the runner is frozen (can't move)</option>
           </optgroup>
           <optgroup label="The world">
             <option value="wind">a wind blows (strength)</option>
             <option value="dark">the lights go out</option>
             <option value="fog">fog rolls in</option>
             <option value="invert">the world turns upside down</option>
+            <option value="rain">lava rains on a color…</option>
           </optgroup>
           <optgroup label="Summon a cursed spirit">
             <option value="spawn-wraith">Grade 1 Wraith (hunts the runner)</option>

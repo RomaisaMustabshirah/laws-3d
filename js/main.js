@@ -17,6 +17,7 @@ import { PlayerLink } from './player-link.js';
 import { TouchControls } from './touch.js';
 import { sound, toggleMute, isMuted, onMuteChange } from './sound.js';
 import { Ghosts } from './ghosts.js';
+import { LavaRain } from './rain.js';
 
 const MODE = document.body.dataset.mode === 'player' ? 'player' : 'host';
 const HOST = MODE === 'host';
@@ -43,6 +44,7 @@ const hud = {
 
 const world = new World(canvas);
 const ghosts = HOST ? null : new Ghosts(world.scene, COLONIES);   // other runners on your stage
+const rain = new LavaRain(world);                                  // "it rains lava on blue"
 const enemies = new Enemies(world);
 const engine = new RuleEngine();
 
@@ -358,6 +360,7 @@ function loadStage(index) {
   if (state.runner) state.runner.setLevel(state.level);
   else state.runner = new Runner(state.level);
   world.loadLevel(state.level);
+  rain.clear();
   if (ghosts) ghosts.clear();
   engine.newStage(index);              // wards: once per stage (restarting it or dying doesn't re-arm them)
   engine.resetLife();
@@ -447,6 +450,7 @@ function readInput(dt) {
     f = Math.max(-1, Math.min(1, f - touch.y));
     if (touch.takeJump()) jumpBuffer = JUMP_BUFFER;
   }
+  if (state.mods.freeze) { turn = 0; f = 0; jumpBuffer = 0; }   // a freeze: nothing moves until it thaws
   if (state.mods.reverse) turn = -turn;       // a "reverse" law: left and right swap
   if (Math.cos(cam.roll) < 0) turn = -turn;   // upside-down camera: keep "left" looking left
   cam.facing += turn * TURN_SPEED * dt;
@@ -682,7 +686,10 @@ function handleActions(actions) {
     if (a.type === 'fired' && ui) ui.flash(a.rule.id);
     // a law that just started working on you for a few seconds ("stand on blue to fly"): say so,
     // since low gravity or more speed can't be seen until you move
-    if (a.type === 'fired' && ['standstill', 'touch'].includes(a.rule.trig.type) && a.rule.for !== 'permanent'
+    if (a.type === 'fired' && a.rule.do.freeze) {
+      showToast(`Frozen for ${a.rule.for} s (Rule ${a.rule.id})`);
+      sound.freeze();
+    } else if (a.type === 'fired' && ['standstill', 'touch'].includes(a.rule.trig.type) && a.rule.for !== 'permanent'
         && Object.keys(a.rule.do).some((k) => ['gravity', 'speed', 'jump', 'size', 'reverse', 'dark', 'fog', 'invert', 'wind'].includes(k))) {
       showToast(`Rule ${a.rule.id} for ${a.rule.for} s: ${a.rule.text}`);
       sound.ward();
@@ -746,6 +753,7 @@ function update(dt) {
   const events = state.runner.update(dt, readInput(dt), state.mods);
   engine.ground = state.runner.groundColor();     // for laws about standing on a colour
   engine.groundAny = state.runner.groundColor(true);
+  engine.zone = state.runner.groundZone();
 
   for (const ev of events) {
     world.onRunnerEvent(ev);     // squash, stretch
@@ -772,6 +780,17 @@ function update(dt) {
     if (handleActions(engine.handle(ev))) return;
   }
   if (handleActions(engine.update(dt, state.runner))) return;
+
+  // lava rain
+  for (const ev of rain.update(dt, state.runner, state.mods, state.level)) {
+    if (ev.type === 'splash' && ev.near) sound.sizzle();
+    if (ev.type === 'warded') wardHeld('the lava rain');
+    if (ev.type === 'kill') {
+      const rule = engine.rules.find((r) => r.id === ev.ruleId) || null;
+      killRunner(rule ? `Rule ${rule.id}: ${rule.text}` : 'The lava rain took the runner', rule);
+      return;
+    }
+  }
 
   // cursed spirits
   for (const ev of enemies.update(dt, state.runner, state.mods, state.level)) {
@@ -939,6 +958,10 @@ function frame(now) {
     wardShell.material.opacity = 0.12 + 0.06 * Math.sin(now / 160);
   }
   world.update(step, state.runner, state.mods);
+  // frozen: the runner glows icy blue until it thaws
+  if (world.hero && world.hero.cloth && world.hero.cloth.emissive) {
+    world.hero.cloth.emissive.setHex(state.mods.freeze ? 0x5aaee6 : 0x000000);
+  }
   if (ghosts) {
     ghosts.update(dt);
     // tell the others where you are, about 2.5 times a second

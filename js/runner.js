@@ -91,7 +91,7 @@ export class Runner {
       const fromAny = this.groundColor(true);
       this.vel[1] = -down * PHYS.jump * mods.jump;
       this.onGround = false;
-      events.push({ type: 'jump', color: from, colorAny: fromAny });
+      events.push({ type: 'jump', color: from, colorAny: fromAny, zone: this.groundZone() });
     }
 
     // ---- move & collide, one axis at a time ----
@@ -101,7 +101,7 @@ export class Runner {
       this.pos[axis] += this.vel[axis] * dt;
       this.collide(axis, half, mods, down);
     }
-    if (this.onGround && !wasGround) events.push({ type: 'land', color: this.groundColor(), colorAny: this.groundColor(true) });
+    if (this.onGround && !wasGround) events.push({ type: 'land', color: this.groundColor(), colorAny: this.groundColor(true), zone: this.groundZone() });
 
     // ---- contacts: hazards, exit, color touches ----
     const touchingNow = new Set();
@@ -149,6 +149,13 @@ export class Runner {
     let box = this.onGround ? this.groundBox : null;
     if (box && box.seal && loose) box = box.island || null;
     return box && !box.sanctuary && box.color ? box.color : null;
+  }
+
+  // the colony whose territory you're standing in (a seal stone belongs to its island), or null
+  groundZone() {
+    let box = this.onGround ? this.groundBox : null;
+    if (box && box.seal) box = box.island || null;
+    return box && box.colony !== undefined ? box.colony : null;
   }
 
   collide(axis, half, mods, down) {

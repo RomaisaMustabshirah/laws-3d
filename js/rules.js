@@ -5,7 +5,10 @@
 //
 // Triggers:  always | jump | land | standstill:<sec> | touch:<color> | every:<sec>
 // Who:       all (default) | leader | colony:<0|1|2> | others   (others = everyone but the law's author)
+// More effects: rain: <color>  lava falls on that colour's islands (see rain.js)
+//               freeze         the runner can't move or jump (0.5–5 seconds, never "always")
 // While:     on:<color>   only while the runner stands on that colour (safe ground never counts):
+//            zone:<0|1|2> only while the runner is in that colony's territory (can't kill or send home)
 //            "jumping while on red", "standing on blue for 2 seconds", "while on green, speed doubles"
 // Targets:   runner | tiles | world          (informational for now; effects define what they touch)
 // Effects:   gravity, speed, jump, size      → multipliers (gravity can be negative = flipped)
@@ -45,7 +48,9 @@ export const LAW_LOCK_SECONDS = 90;
 const UNAVOIDABLE = ['always', 'every', 'land', 'jump'];
 
 const MULT_KEYS = ['gravity', 'speed', 'jump', 'size'];
-const FLAG_KEYS = ['reverse', 'dark', 'fog', 'invert', 'kill', 'restart', 'ward', 'banish'];
+const FLAG_KEYS = ['reverse', 'dark', 'fog', 'invert', 'kill', 'restart', 'ward', 'banish', 'freeze'];
+const FREEZE_MAX = 5;          // seconds a freeze can last
+const FREEZE_GAP = 3;          // seconds free between freezes on a timer
 const INSTANT_KEYS = ['kill', 'restart', 'spawn', 'banish'];   // happen once when fired, never stack
 const WARD_MAX = 8;            // seconds a ward can last
 export const WARD_DELAY = 2.5; // seconds after a stage starts (or the law arrives) before the ward wakes
@@ -71,7 +76,7 @@ export function spiritTitle(type) {
 }
 const TARGETS = ['runner', 'tiles', 'world'];
 const WHO_RE = /^(all|leader|others|colony:[012])$/;
-const WHILE_RE = new RegExp('^on:(' + COLORS.join('|') + ')$');
+const WHILE_RE = new RegExp('^(on:(' + COLORS.join('|') + ')|zone:[012])$');
 
 // Final limits after all rules stack, so the game always stays playable-ish.
 export const LIMITS = {
@@ -91,6 +96,8 @@ export function defaultMods() {
     gravity: 1, speed: 1, jump: 1, size: 1, wind: 0,
     reverse: false, dark: false, fog: false, invert: false,
     ward: false,
+    freeze: false,
+    rain: {},                 // color → id of the law making it rain lava there
     colorBehaviour: {},
     touchCursed: [],          // colors a "touching it kills / sends you home" law has cursed
   };
@@ -145,6 +152,10 @@ export function validateRule(raw) {
         clean.wind = Math.max(-3, Math.min(3, n));
       } else if (FLAG_KEYS.includes(k)) {
         if (v) clean[k] = true;
+      } else if (k === 'rain') {
+        const c = v === 'grey' ? 'gray' : v;
+        if (!COLORS.includes(c)) errors.push(`Lava can rain on ${COLORS.join(', ')}, not "${v}".`);
+        else clean.rain = c;
       } else if (k === 'spawn') {
         if (!ENEMY_TYPES.includes(v)) errors.push(`Unknown spirit "${v}". Try ${ENEMY_TYPES.join(', ')}.`);
         else clean.spawn = v;
@@ -206,6 +217,19 @@ export function validateRule(raw) {
   if (clean.banish && trig && trig.type === 'every' && trig.arg < BANISH_EVERY_MIN) {
     errors.push(`Banishing on a timer can come at most every ${BANISH_EVERY_MIN} seconds.`);
   }
+  // freezing: short, and never for good
+  if (clean.freeze) {
+    if (trig && trig.type === 'always') errors.push('Freezing needs a when, like "every 20 seconds" or "when you land", or nobody could ever move.');
+    else if (duration === 'permanent' || duration > FREEZE_MAX) errors.push(`A freeze lasts at most ${FREEZE_MAX} seconds: add "for 3 seconds".`);
+    else if (trig && trig.type === 'every' && trig.arg < duration + FREEZE_GAP) {
+      errors.push(`A freeze every ${trig.arg} seconds for ${duration} would leave no time to move. Space them at least ${duration + FREEZE_GAP} seconds apart.`);
+    }
+    if (clean.ward || clean.banish) errors.push('A blessing can\'t also freeze. Keep them in separate laws.');
+  }
+  // a territory is a third of the course and you have to cross it: no killing or sending home there
+  if (whileOn && whileOn.startsWith('zone:') && (clean.kill || clean.restart || clean.spawn)) {
+    errors.push('A territory law can\'t kill, send home or summon: everyone has to cross every territory. Try freezing or slowing instead.');
+  }
   if (whileOn && trig && trig.type === 'touch') errors.push('A law can\'t need both touching one colour and standing on one. Keep one of them.');
   if (whileOn && clean.ward) errors.push('A ward comes at the start of every stage: it can\'t depend on where you stand.');
   if (whileOn && trig && trig.type === 'always' && (clean.spawn || clean.banish)) {
@@ -222,7 +246,9 @@ export function validateRule(raw) {
   return { ok: true, errors: [], rule: { text, when: wardWhen, target, do: clean, for: duration, who, while: whileOn } };
 }
 
-function applyEffect(m, d, n, timed = false) {
+function applyEffect(m, d, n, timed = false, rule = null) {
+  if (d.rain) m.rain[d.rain] = rule ? rule.id : true;
+  if (d.freeze && timed) m.freeze = true;
   for (const k of MULT_KEYS) {
     if (d[k] !== undefined) m[k] *= Math.pow(d[k], n);
   }
@@ -277,6 +303,7 @@ export class RuleEngine {
     this.self = { rank: null, colony: null };   // who this screen's runner is: for laws aimed at someone
     this.ground = null;                          // the colour under the runner's feet (seal stones don't count)
     this.groundAny = null;                       // the same, with a seal stone counting as its island's colour
+    this.zone = null;                            // the colony whose territory the runner is in
   }
 
   // does this law reach this screen's runner?
@@ -289,8 +316,9 @@ export class RuleEngine {
 
   // is the runner standing where the law asks? A harmful law only counts the colour itself (a seal stone
   // is always a way out); a helpful one counts the whole island, seal stone included.
-  standsOn(r, color = this.ground, colorAny = this.groundAny) {
+  standsOn(r, color = this.ground, colorAny = this.groundAny, zone = this.zone) {
     if (!r.while) return true;
+    if (r.while.startsWith('zone:')) return zone === Number(r.while.slice(5));
     const harmful = r.do.kill || r.do.restart || r.do.spawn;
     return (harmful ? color : colorAny) === r.while.slice(3);
   }
@@ -390,7 +418,7 @@ export class RuleEngine {
     for (const r of this.rules) {
       if (r.trig.type !== event.type || !this.applies(r)) continue;
       if (r.trig.type === 'touch' && r.trig.arg !== event.color) continue;
-      if (!this.standsOn(r, event.color, event.colorAny)) continue;
+      if (!this.standsOn(r, event.color, event.colorAny, event.zone)) continue;
       actions.push(...this.fire(r));
     }
     return actions;
@@ -483,10 +511,10 @@ export class RuleEngine {
     const m = defaultMods();
     for (const r of this.rules) {
       if (!this.applies(r)) continue;
-      if (r.trig.type === 'always') { if (this.standsOn(r)) applyEffect(m, r.do, 1); }
-      else if (r.stack > 0) applyEffect(m, r.do, r.stack);
+      if (r.trig.type === 'always') { if (this.standsOn(r)) applyEffect(m, r.do, 1, false, r); }
+      else if (r.stack > 0) applyEffect(m, r.do, r.stack, false, r);
     }
-    for (const t of this.timed) if (this.applies(t.rule)) applyEffect(m, t.rule.do, 1, true);
+    for (const t of this.timed) if (this.applies(t.rule)) applyEffect(m, t.rule.do, 1, true, t.rule);
     m.touchCursed = [...new Set(this.rules
       .filter((r) => r.trig.type === 'touch' && (r.do.kill || r.do.restart) && this.applies(r))
       .map((r) => r.trig.arg))];
@@ -503,6 +531,8 @@ export function summarize(rule) {
       parts.push(`wind ${v > 0 ? '+' : ''}${v}`);
     } else if (k === 'spawn') {
       parts.push(`summon ${spiritTitle(v)}`);
+    } else if (k === 'rain') {
+      parts.push(`lava rains on ${v}`);
     } else if (typeof v === 'number') {
       parts.push(`${k} ×${v}`);
     } else {

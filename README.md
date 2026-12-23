@@ -62,6 +62,16 @@ Laws can be aimed and conditional too: "The leader's gravity doubles", "Teal run
 fly". Every phone runs its own world, so a law aimed at the leader only changes the leader's. Safe ground
 (the start, the gate, seal stones) never counts as standing on a colour, so those laws can always be escaped.
 
+Two more kinds of trouble:
+
+- **Lava rain** ("It rains lava on blue"): blobs of lava fall on that colour's islands. A glowing mark shows
+  where each will land about a second before it does, none ever lands on a seal stone, and a ward burns
+  them away.
+- **Freezing a territory** ("Every 20 seconds, everyone in Teal territory freezes for 3 seconds"): whoever is
+  standing there can't move or jump, and glows icy blue. A freeze lasts at most 5 seconds, needs a "when",
+  and leaves at least 3 free seconds in between. Territory laws can't kill or send home, since everyone has
+  to cross every territory.
+
 Blessings help everyone instead: a ward (2.5 seconds into every stage, no law can kill you for a few
 seconds), banishing every spirit, or turning a cursed colour back into plain ground.
 
@@ -134,10 +144,10 @@ Under the plain words, every law is a small piece of data:
 - `when`: `always`, `jump`, `land`, `standstill:<sec>`, `touch:<color>`, `every:<sec>`
 - `do`: `gravity`, `speed`, `jump`, `size` (multipliers), `wind`, `reverse`, `dark`, `fog`, `invert`, `kill`,
   `restart`, `becomes: { <color>: solid | lava | bouncy | ice | ghost | drift }`,
-  `spawn: wraith | spitter | sentinel`, `ward`, `banish`
+  `spawn: wraith | spitter | sentinel`, `ward`, `banish`, `rain: <color>`, `freeze`
 - `for`: `permanent` (as long as the law stands) or 0.5 to 30 seconds
 - `who` (optional): `all`, `leader`, `colony:0` / `1` / `2` (Amber, Violet, Teal), `others` (everyone but the author)
-- `while` (optional): `on:<color>`, only while standing on that colour
+- `while` (optional): `on:<color>` (standing on that colour) or `zone:0` / `1` / `2` (in that territory)
 - colours: gray, red, blue, green
 
 Laws are only ever data. Nothing a player writes runs as code. `validateRule()` in `js/rules.js` checks
@@ -160,6 +170,7 @@ js/
   runner.js     movement and collisions
   hero.js       the hooded runner
   ghosts.js     other runners on your stage
+  rain.js       lava rain
   enemies.js    cursed spirits
   rules.js      what a law can be, and the rule engine
   words.js      reading laws written in plain words

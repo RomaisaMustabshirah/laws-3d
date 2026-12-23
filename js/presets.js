@@ -8,6 +8,8 @@ export const PRESETS = [
   { text: 'Jumping while on red kills you.', when: 'jump', target: 'runner', do: { kill: true }, for: 'permanent', while: 'on:red' },
   { text: 'Stand on blue for 2 seconds and you can almost fly.', when: 'standstill:2', target: 'runner', do: { gravity: 0.35 }, for: 4, while: 'on:blue' },
   { text: 'Every 30 seconds, everyone but me slows down for 8.', when: 'every:30', target: 'runner', do: { speed: 0.6 }, for: 8, who: 'others' },
+  { text: 'It rains lava on blue.', when: 'always', target: 'world', do: { rain: 'blue' }, for: 'permanent' },
+  { text: 'Every 20 seconds, everyone in Teal territory freezes for 3.', when: 'every:20', target: 'runner', do: { freeze: true }, for: 3, while: 'zone:2' },
   { text: 'Whoever stands still for three seconds becomes stone.', when: 'standstill:3', target: 'runner', do: { kill: true }, for: 'permanent' },
   { text: 'Every 10 seconds, left becomes right for 4 seconds.', when: 'every:10', target: 'runner', do: { reverse: true }, for: 4 },
   { text: 'Blue remembers how to bounce.', when: 'always', target: 'tiles', do: { becomes: { blue: 'bouncy' } }, for: 'permanent' },

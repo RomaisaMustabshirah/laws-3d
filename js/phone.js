@@ -417,7 +417,7 @@ function syncBuilder() {
 
   const eff = $('b-effect').value;
   $('b-value').classList.toggle('hidden', !(eff in NUMBER_EFFECTS));
-  $('b-color').classList.toggle('hidden', eff !== 'becomes');
+  $('b-color').classList.toggle('hidden', eff !== 'becomes' && eff !== 'rain');
   $('b-behaviour').classList.toggle('hidden', eff !== 'becomes');
 
   // a ward never lasts forever: switch "For" to seconds (1–8) when it's chosen
@@ -428,6 +428,11 @@ function syncBuilder() {
     $('b-for-sec').value = String(Math.min(8, Math.max(1, Number($('b-for-sec').value) || 5)));
   }
   if (eff === 'banish' && when === 'always') $('b-when').value = 'every';
+  if (eff === 'freeze') {
+    if ($('b-when').value === 'always') { $('b-when').value = 'every'; $('b-when-sec').value = '20'; }
+    $('b-for').value = 'seconds';
+    $('b-for-sec').value = String(Math.min(5, Math.max(1, Number($('b-for-sec').value) || 3)));
+  }
   $('b-when-sec').classList.toggle('hidden', !['standstill', 'every'].includes($('b-when').value));
   $('b-for-sec').classList.toggle('hidden', $('b-for').value !== 'seconds');
 }
@@ -442,15 +447,17 @@ function buildRule() {
   const doo = {};
   if (eff in NUMBER_EFFECTS) doo[eff] = Number($('b-value').value);
   else if (eff === 'becomes') doo.becomes = { [$('b-color').value]: $('b-behaviour').value };
+  else if (eff === 'rain') doo.rain = $('b-color').value;
   else if (eff.startsWith('spawn-')) doo.spawn = eff.slice(6);
   else doo[eff] = true;
 
   const target = eff === 'becomes' ? 'tiles'
-    : ['wind', 'dark', 'fog', 'invert', 'banish'].includes(eff) || eff.startsWith('spawn-') ? 'world' : 'runner';
+    : ['wind', 'dark', 'fog', 'invert', 'banish', 'rain'].includes(eff) || eff.startsWith('spawn-') ? 'world' : 'runner';
   const dur = $('b-for').value === 'seconds' ? Number($('b-for-sec').value) || 5 : 'permanent';
   const rule = { text: $('b-text').value.trim(), when, target, do: doo, for: dur };
   if ($('b-who').value !== 'all') rule.who = $('b-who').value;
-  if ($('b-while').value) rule.while = `on:${$('b-while').value}`;
+  const where = $('b-while').value;
+  if (where) rule.while = where.startsWith('zone:') ? where : `on:${where}`;
   return rule;
 }
 
