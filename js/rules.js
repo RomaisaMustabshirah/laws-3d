@@ -275,7 +275,8 @@ export class RuleEngine {
     this.clock = 0;
     this.nextId = 1;
     this.self = { rank: null, colony: null };   // who this screen's runner is: for laws aimed at someone
-    this.ground = null;                          // the colour under the runner's feet right now
+    this.ground = null;                          // the colour under the runner's feet (seal stones don't count)
+    this.groundAny = null;                       // the same, with a seal stone counting as its island's colour
   }
 
   // does this law reach this screen's runner?
@@ -286,9 +287,12 @@ export class RuleEngine {
     return true;
   }
 
-  // is the runner standing where the law asks? color: where it was at the moment of a jump or landing
-  standsOn(r, color = this.ground) {
-    return !r.while || color === r.while.slice(3);
+  // is the runner standing where the law asks? A harmful law only counts the colour itself (a seal stone
+  // is always a way out); a helpful one counts the whole island, seal stone included.
+  standsOn(r, color = this.ground, colorAny = this.groundAny) {
+    if (!r.while) return true;
+    const harmful = r.do.kill || r.do.restart || r.do.spawn;
+    return (harmful ? color : colorAny) === r.while.slice(3);
   }
 
   // author: { pid, name, colony } for laws proposed from a phone; null for the manual Arbiter
@@ -386,7 +390,7 @@ export class RuleEngine {
     for (const r of this.rules) {
       if (r.trig.type !== event.type || !this.applies(r)) continue;
       if (r.trig.type === 'touch' && r.trig.arg !== event.color) continue;
-      if (!this.standsOn(r, event.color)) continue;
+      if (!this.standsOn(r, event.color, event.colorAny)) continue;
       actions.push(...this.fire(r));
     }
     return actions;

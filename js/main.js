@@ -680,6 +680,13 @@ const pauser = {
 function handleActions(actions) {
   for (const a of actions) {
     if (a.type === 'fired' && ui) ui.flash(a.rule.id);
+    // a law that just started working on you for a few seconds ("stand on blue to fly"): say so,
+    // since low gravity or more speed can't be seen until you move
+    if (a.type === 'fired' && ['standstill', 'touch'].includes(a.rule.trig.type) && a.rule.for !== 'permanent'
+        && Object.keys(a.rule.do).some((k) => ['gravity', 'speed', 'jump', 'size', 'reverse', 'dark', 'fog', 'invert', 'wind'].includes(k))) {
+      showToast(`Rule ${a.rule.id} for ${a.rule.for} s: ${a.rule.text}`);
+      sound.ward();
+    }
     if ((a.type === 'kill' || a.type === 'restart') && state.mods.ward) {
       wardHeld(`Rule ${a.rule.id} can't touch you`);
       continue;
@@ -738,6 +745,7 @@ function update(dt) {
   updateDrift(state.level, state.mods, state.clock, dt, state.runner);
   const events = state.runner.update(dt, readInput(dt), state.mods);
   engine.ground = state.runner.groundColor();     // for laws about standing on a colour
+  engine.groundAny = state.runner.groundColor(true);
 
   for (const ev of events) {
     world.onRunnerEvent(ev);     // squash, stretch
