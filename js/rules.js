@@ -99,7 +99,8 @@ export function defaultMods() {
     freeze: false,
     rain: {},                 // color → id of the law making it rain lava there
     colorBehaviour: {},
-    touchCursed: [],          // colors a "touching it kills / sends you home" law has cursed
+    touchCursed: [],
+    sealed: [],               // colors whose seal stones are out (solid and shown)          // colors a "touching it kills / sends you home" law has cursed
   };
 }
 
@@ -518,7 +519,17 @@ export class RuleEngine {
     m.touchCursed = [...new Set(this.rules
       .filter((r) => r.trig.type === 'touch' && (r.do.kill || r.do.restart) && this.applies(r))
       .map((r) => r.trig.arg))];
-    return clampMods(m);
+    clampMods(m);
+    // colours whose seal stones are needed right now: only then are the stones there to stand on
+    const sealed = new Set([...m.touchCursed, ...Object.keys(m.rain)]);
+    for (const [c, b] of Object.entries(m.colorBehaviour)) if (b === 'lava' || b === 'ghost') sealed.add(c);
+    for (const r of this.rules) {
+      if (r.while && r.while.startsWith('on:') && (r.do.kill || r.do.restart || r.do.spawn) && this.applies(r)) {
+        sealed.add(r.while.slice(3));
+      }
+    }
+    m.sealed = [...sealed];
+    return m;
   }
 }
 

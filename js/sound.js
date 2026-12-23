@@ -127,6 +127,12 @@ export const sound = {
     tone(95, { decay: 0.12, gain: 0.22, slideTo: 50 });
     noise({ decay: 0.06, gain: 0.05, filter: 'lowpass', freq: 900 });
   },
+  bounce(high) {
+    if (!ready()) return;
+    // a taut drum skin: low thump that springs upward
+    tone(high ? 130 : 110, { type: 'triangle', decay: 0.22, gain: 0.16, slideTo: high ? 420 : 300 });
+    noise({ decay: 0.05, gain: 0.04, filter: 'lowpass', freq: 700 });
+  },
   death() {
     if (!ready()) return;
     // a taiko hit and a falling breath

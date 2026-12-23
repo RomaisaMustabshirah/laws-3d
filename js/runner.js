@@ -1,6 +1,6 @@
 // runner.js — the player: movement, gravity, box collisions, contacts. Pure logic, no drawing.
 
-import { behaviourOf, isSolid } from './level.js';
+import { behaviourOf, isSolid, sealOut } from './level.js';
 
 export const PHYS = {
   gravity: 30,      // units/s²
@@ -12,6 +12,7 @@ export const PHYS = {
   accelIce: 1.6,
   accelAir: 6,
   bounce: 1.25,
+  bounceBoost: 1.2,  // pressing jump just before a bounce
   wind: 9,          // how hard 1 unit of wind pushes (units/s²)
   killBelow: -24,   // falling this far below the sea means you're gone
 };
@@ -92,7 +93,11 @@ export class Runner {
       this.vel[1] = -down * PHYS.jump * mods.jump;
       this.onGround = false;
       events.push({ type: 'jump', color: from, colorAny: fromAny, zone: this.groundZone() });
+    } else if (input.jumpPressed) {
+      this.jumpBuffer = 0.18;                          // pressed in the air: a bouncy landing soon after goes higher
     }
+    this.jumpBuffer = Math.max(0, (this.jumpBuffer || 0) - dt);
+    this.events = events;
 
     // ---- move & collide, one axis at a time ----
     const wasGround = this.onGround;
@@ -163,6 +168,7 @@ export class Runner {
     if (v === 0) return;
     let hit = null;
     for (const box of this.level.boxes) {
+      if (box.seal && !sealOut(box, mods)) continue;               // a seal stone that isn't needed isn't there
       const b = behaviourOf(box, mods);
       if (!isSolid(b) && !(b === 'lava' && mods.ward)) continue;   // warded: lava holds you like stone
       if (!this.overlaps(box, half)) continue;
@@ -182,7 +188,11 @@ export class Runner {
     if (axis === 1 && Math.sign(v) === down) {
       // landed on something (in the direction gravity pulls)
       if (hit.b === 'bouncy') {
-        this.vel[1] = -down * PHYS.jump * PHYS.bounce;
+        // a bounce is always higher than a jump (it follows jump laws), and higher still if you press jump
+        const boost = this.jumpBuffer > 0 ? PHYS.bounceBoost : 1;
+        this.jumpBuffer = 0;
+        this.vel[1] = -down * PHYS.jump * mods.jump * PHYS.bounce * boost;
+        if (this.events) this.events.push({ type: 'bounce', high: boost > 1 });
         return;
       }
       this.onGround = true;

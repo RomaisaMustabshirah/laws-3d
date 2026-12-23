@@ -102,6 +102,7 @@ export class Hero {
   onEvent(ev) {
     if (ev.type === 'jump') this.squashV = 4.5;
     if (ev.type === 'land') this.squashV = -5.5;
+    if (ev.type === 'bounce') this.squashV = ev.high ? 6 : 5;
   }
 
   update(dt, runner, mods) {

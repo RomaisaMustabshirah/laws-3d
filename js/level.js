@@ -317,6 +317,12 @@ export function behaviourOf(box, mods) {
   return (mods && mods.colorBehaviour[box.color]) || 'solid';
 }
 
+// Seal stones are only there when their island needs them (lava, a ghost, a deadly law, lava rain).
+// The rest of the time the island is one even surface, so bouncing or sliding works anywhere on it.
+export function sealOut(box, mods) {
+  return !!(mods && mods.sealed && box.island && mods.sealed.includes(box.island.color));
+}
+
 export function isSolid(behaviour) {
   return behaviour === 'solid' || behaviour === 'bouncy' || behaviour === 'ice' || behaviour === 'drift';
 }

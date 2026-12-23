@@ -50,7 +50,8 @@ Up to 30 players fit in one.
 Laws can be deadly but never unplayable:
 
 - Every island has golden seal stones that no law can touch, so even with every colour turned to lava you
-  can cross by jumping seal to seal. An autopilot checks stages 1 to 40 this way.
+  can cross by jumping seal to seal. They only come out when an island needs them, so a bouncy or icy
+  island is the same all over. An autopilot checks stages 1 to 40 this way.
 - The start and the gate are sanctuaries.
 - A law that kills can't fire on something you can't avoid (always, on a timer, on every jump or landing).
   Touching a colour or standing still are fine, because you can dodge those.

@@ -114,6 +114,19 @@ export function makeGlowTexture() {
   return tex;
 }
 
+// ---------------------------------------------------------------- fog for the custom effects
+// The built-in fog only reaches ordinary materials. The sky, the sea, the flames and the embers are drawn
+// by hand, so they read these shared values and fade into the same haze (world.js sets them).
+export const HAZE = {
+  density: { value: 0 },                          // matches the thick fog's density
+  amount: { value: 0 },                           // 0 → 1 as a fog law rolls in
+  color: { value: new THREE.Color(0x5a3a42) },
+};
+const HAZE_GLSL = /* glsl */ `
+  uniform float hazeDensity;
+  uniform vec3 hazeColor;
+  float hazeAt(float dist) { return 1.0 - exp(-hazeDensity * hazeDensity * dist * dist); }`;
+
 // ---------------------------------------------------------------- sky
 // A huge inside-out sphere: black overhead, crimson glow at the horizon, slow swirling mist.
 export function makeSky() {
@@ -124,6 +137,8 @@ export function makeSky() {
     uniforms: {
       time: { value: 0 },
       dark: { value: 0 },
+      hazeAmount: HAZE.amount,
+      hazeColor: HAZE.color,
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -135,6 +150,8 @@ export function makeSky() {
       varying vec3 vDir;
       uniform float time;
       uniform float dark;
+      uniform float hazeAmount;
+      uniform vec3 hazeColor;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p);
@@ -158,7 +175,10 @@ export function makeSky() {
         col += vec3(0.16, 0.01, 0.04) * smoothstep(0.45, 0.85, m) * (1.0 - abs(h));
         col += vec3(0.07, 0.015, 0.11) * smoothstep(0.55, 0.95, fbm(uv * 1.7 - time * 0.015)) * 0.6;
         col *= 1.0 - dark * 0.92;
+        col = mix(col, hazeColor, hazeAmount);           // fog: the sky turns to haze
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(260, 48, 24), mat);
@@ -171,7 +191,8 @@ export function makeSky() {
 export function makeAbyssMaterial() {
   return new THREE.ShaderMaterial({
     fog: false,
-    uniforms: { time: { value: 0 }, dark: { value: 0 }, center: { value: new THREE.Vector2(8, -6) } },
+    uniforms: { time: { value: 0 }, dark: { value: 0 }, center: { value: new THREE.Vector2(8, -6) },
+                hazeDensity: HAZE.density, hazeColor: HAZE.color },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       varying vec3 vWorld;
@@ -186,6 +207,7 @@ export function makeAbyssMaterial() {
       uniform float time;
       uniform float dark;
       uniform vec2 center;
+      ${HAZE_GLSL}
       float hash(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p);
@@ -205,7 +227,10 @@ export function makeAbyssMaterial() {
         col += vec3(1.0, 0.25, 0.08) * pow(smoothstep(0.66, 0.92, n), 3.0) * 1.3;   // bright veins
         float fade = smoothstep(110.0, 40.0, length(vWorld.xz - center));  // melt into the void
         col *= mix(0.25, 1.0, fade) * (1.0 - dark * 0.7);
+        col = mix(col, hazeColor, hazeAt(length(vWorld - cameraPosition)));   // fog covers the sea too
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   });
 }
@@ -352,6 +377,8 @@ function particleMaterial({ color, size, glowTex, additive = true }) {
       center: { value: new THREE.Vector3() },
       spread: { value: 0 },      // > 0: particles wrap around `center` in a box this wide
       fade: { value: 1 },
+      hazeDensity: HAZE.density,
+      hazeColor: HAZE.color,
     },
     vertexShader: /* glsl */ `
       attribute float seed;
@@ -361,6 +388,7 @@ function particleMaterial({ color, size, glowTex, additive = true }) {
       uniform vec3 center;
       uniform float spread;
       varying float vLife;
+      varying float vDist;
       void main() {
         float life = fract(time / motion.z + seed);
         vLife = life;
@@ -374,6 +402,7 @@ function particleMaterial({ color, size, glowTex, additive = true }) {
         p.x += sin(time * 1.3 + seed * 40.0) * motion.y * life;
         p.z += cos(time * 1.1 + seed * 27.0) * motion.y * life;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vDist = -mv.z;
         gl_PointSize = size * (1.0 - life * 0.6) * (300.0 / -mv.z);
         gl_Position = projectionMatrix * mv;
       }`,
@@ -382,10 +411,14 @@ function particleMaterial({ color, size, glowTex, additive = true }) {
       uniform vec3 color;
       uniform float fade;
       varying float vLife;
+      varying float vDist;
+      ${HAZE_GLSL}
       void main() {
         vec4 t = texture2D(map, gl_PointCoord);
-        float a = t.a * smoothstep(0.0, 0.15, vLife) * (1.0 - vLife) * fade;
+        float a = t.a * smoothstep(0.0, 0.15, vLife) * (1.0 - vLife) * fade * (1.0 - hazeAt(vDist));
         gl_FragColor = vec4(color * (1.2 - vLife * 0.5), a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }`,
   });
 }

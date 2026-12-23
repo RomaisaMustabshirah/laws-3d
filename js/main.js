@@ -759,6 +759,7 @@ function update(dt) {
     world.onRunnerEvent(ev);     // squash, stretch
     if (ev.type === 'jump') { jumpBuffer = 0; sound.jump(); }
     if (ev.type === 'land') sound.land();
+    if (ev.type === 'bounce') { jumpBuffer = 0; sound.bounce(ev.high); }
     if (ev.type === 'warded') wardHeld('the lava can\'t burn you');
     if (ev.type === 'die') {
       killRunner(null);

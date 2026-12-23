@@ -10,7 +10,7 @@ import { behaviourOf, COLONIES } from './level.js';
 import { Hero } from './hero.js';
 import {
   makeStoneTexture, makeGlowTexture, makeSky, makeAbyssMaterial,
-  Eye, makeFlames, makeAtmosphere, makeUnderRock,
+  Eye, makeFlames, makeAtmosphere, makeUnderRock, HAZE,
 } from './fx.js';
 
 // Gameplay colors stay clearly apart; the stone texture is multiplied by these.
@@ -506,8 +506,7 @@ export class World {
     // seal stones appear (and glow) when their island is cursed
     for (const s of this.seals) {
       const isl = s.box.island;
-      const rule = mods.colorBehaviour[isl.color];
-      const cursed = rule === 'lava' || rule === 'ghost' || mods.touchCursed.includes(isl.color);
+      const cursed = (mods.sealed || []).includes(isl.color);
       s.mesh.visible = cursed;
       if (cursed) {
         s.mesh.position.x = (s.box.min[0] + s.box.max[0]) / 2;
@@ -549,8 +548,9 @@ export class World {
     if (d > 0.5) this.scene.fog = this.darkFog;
     else if (f > 0.05) this.scene.fog = this.thickFog;
     else this.scene.fog = this.fog;
-    this.sky.visible = f < 0.7;
-    this.scene.background = f > 0.05 ? new THREE.Color(0x5a3a42).multiplyScalar(f) : null;
+    // the hand-drawn sky, sea, flames and embers fade into the same haze
+    HAZE.density.value = d > 0.5 ? 0 : this.thickFog.density;
+    HAZE.amount.value = d > 0.5 ? 0 : Math.min(1, f * 1.15);
 
     // the eye: watching, blinking, flaring
     this.eye.update(dt, runner.pos, d > 0.5);
