@@ -294,6 +294,7 @@ const soloGate = {
 const link = HOST ? null : new PlayerLink({
   onMe(me) {
     state.me = me;
+    showPoints(me.points);
   },
   onRulebook: (rules, gone) => syncRulebook(rules, gone),
   onRace(board) {
@@ -519,6 +520,30 @@ document.getElementById('zoom-in').addEventListener('click', () => setZoom(cam.d
 document.getElementById('zoom-out').addEventListener('click', () => setZoom(cam.dist * 1.25));
 
 
+// ---------------------------------------------------------------- your points (player mode)
+// top right, beside the Pause and Laws chips; it pops when the number changes and says by how much
+let shownPoints = null;
+function showPoints(points) {
+  const chip = document.getElementById('pts-chip');
+  if (!chip || typeof points !== 'number') return;
+  chip.classList.remove('hidden');
+  document.getElementById('pts-num').textContent = points;
+  document.getElementById('pts-word').textContent = points === 1 ? 'point' : 'points';
+  document.getElementById('pause-points').textContent =
+    `You hold ${points} ${points === 1 ? 'point' : 'points'}. A law costs 20.`;
+  if (shownPoints !== null && points !== shownPoints) {
+    const diff = points - shownPoints;
+    const delta = document.getElementById('pts-delta');
+    delta.textContent = ` ${diff > 0 ? '+' : '−'}${Math.abs(diff)}`;
+    chip.classList.remove('up', 'down');
+    void chip.offsetWidth;                // restart the pop
+    chip.classList.add(diff > 0 ? 'up' : 'down');
+    clearTimeout(showPoints.t);
+    showPoints.t = setTimeout(() => { chip.classList.remove('up', 'down'); delta.textContent = ''; }, 2400);
+  }
+  shownPoints = points;
+}
+
 // ---------------------------------------------------------------- pause (player mode)
 // Writing a law pauses your run: the laws drawer opens over the game and your world stops,
 // timers and all, until you come back. P or Esc pauses on a keyboard; leaving the app pauses too.
@@ -530,9 +555,13 @@ const pauser = {
     wrap.innerHTML = `
       <button id="pause-btn" class="run-chip" aria-label="Pause">❚❚</button>
       <button id="laws-chip" class="run-chip">Laws</button>
+      <div id="pts-chip" class="run-chip hidden" role="status" aria-live="polite">
+        <b id="pts-num">0</b> <span id="pts-word">points</span><span id="pts-delta"></span>
+      </div>
       <div id="pause" class="hidden">
         <p class="pause-kicker">Paused</p>
         <p class="pause-title">Your world is holding still.</p>
+        <p id="pause-points" class="pause-points"></p>
         <button id="pause-resume" class="pause-main">Resume</button>
         <button id="pause-laws" class="pause-alt">Write or repeal a law</button>
         <p class="pause-keys">P or Esc to resume · L for laws</p>

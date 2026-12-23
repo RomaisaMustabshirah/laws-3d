@@ -47,6 +47,23 @@ html, body {
 #pause-btn { left: 12px; font-size: 11px; letter-spacing: 0; }
 #laws-chip { left: 56px; }
 
+/* your points: top right, level with the chips */
+#pts-chip {
+  right: 12px; padding: 5px 12px; pointer-events: none;
+  font-size: 12px; letter-spacing: 0.06em; color: #cfc6b4;
+  transition: border-color 0.3s, background 0.3s;
+}
+#pts-chip b { font-size: 18px; color: #f4ecd9; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+#pts-chip.hidden { display: none; }
+#pts-delta { font-weight: 800; margin-left: 2px; }
+#pts-chip.up { border-color: #8fb573; background: rgba(36, 52, 26, 0.85); animation: pts-pop 0.45s ease-out; }
+#pts-chip.up #pts-delta { color: #a8d487; }
+#pts-chip.down { border-color: #e2583f; background: rgba(60, 20, 14, 0.85); animation: pts-pop 0.45s ease-out; }
+#pts-chip.down #pts-delta { color: #f08a74; }
+@keyframes pts-pop { 0% { transform: scale(1); } 35% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { #pts-chip.up, #pts-chip.down { animation: none; } }
+.pause-points { margin: -6px 0 10px; font-size: 14px; color: #cfc6b4; }
+
 /* paused */
 #pause {
   position: absolute; inset: 0; z-index: 20;
