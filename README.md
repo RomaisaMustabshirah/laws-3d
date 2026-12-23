@@ -20,14 +20,15 @@ step by step), refuses laws that would make the game unplayable, and accepts the
 | Course | 3D runner in Three.js; endless generated stages; seal stones keep every stage winnable | ✅ |
 | Laws | Rule engine; triggers, stacking, overrules; cursed spirits; blessings (wards, banishing) | ✅ |
 | Writing laws | In your own words, quick picks, or step by step; unplayable laws refused | ✅ |
-| Crowd | Join by QR or link, return codes, colonies, points, repeals, leaderboard, pause | ✅ |
+| Crowd | Join by QR or link, colonies, points, repeals, leaderboard, pause | ✅ |
 | Server | The server is the Arbiter; online link (Cloudflare) or hosting (Render); progress and laws saved | ✅ |
 | Website | Front page on GitHub Pages with solo play | ✅ |
-| Next | Sound; email accounts with permanent progress (a database) | ⏳ |
+| Accounts | Your unique name + a secret code you choose; progress kept for good in a Postgres database (Neon) online | ✅ |
+| Next | Sound | ⏳ |
 
 ## Run it
 
-No build step and no packages: only [Node.js](https://nodejs.org) 20 or newer. On Windows, install it once with
+No build step and nothing to install on a laptop: only [Node.js](https://nodejs.org) 20 or newer. On Windows, install it once with
 `winget install OpenJS.NodeJS.LTS`, then close and reopen cmd.
 
 ```bash
@@ -93,18 +94,37 @@ The game runs on [Render](https://render.com)'s free plan straight from this Git
 1. On render.com, sign in with GitHub, choose **New → Blueprint**, and pick this repository.
 2. When it asks for **LAWS_HOST_KEY**, type a password only you know (e.g. `moon-river-42`).
 3. Wait for the deploy to finish. Render shows the address.
-4. **Players:** https://laws-x3nm.onrender.com/join. That's all they need, at any hour: the server judges the laws.
-5. **Big screen (optional, for a TV at a party or to moderate):** `https://laws-x3nm.onrender.com/?host=<your password>`.
+4. **Keep progress for good (the database):** see below. Without it, everything resets whenever the server sleeps.
+5. **Players:** https://laws-x3nm.onrender.com/join. That's all they need, at any hour: the server judges the laws.
+6. **Big screen (optional, for a TV at a party or to moderate):** `https://laws-x3nm.onrender.com/?host=<your password>`.
    Without the password, the address opens the name board, like any player.
 
 Not using the Blueprint? **New → Web Service**, pick the repo, Language **Node**, Build command
-`echo "nothing to install"`, Start command `node server.js`, Instance type **Free**, and add the environment
-variable `LAWS_HOST_KEY`.
+`npm ci`, Start command `node server.js`, Instance type **Free**, and add the environment
+variables `LAWS_HOST_KEY` and `DATABASE_URL`.
+
+#### The database (Neon, free, no card)
+
+Render's free servers forget their files when they sleep or redeploy, so online the server keeps progress in a
+Postgres database instead. [Neon](https://neon.com)'s free plan has no time limit and 1 GB of storage, far more
+than Laws needs.
+
+1. On neon.com, sign up with GitHub and create a project (name `laws`, the default Postgres version, region
+   **AWS US West 2 (Oregon)**, next to Render's default region).
+2. Click **Connect** and copy the connection string (`postgresql://…neon.tech/neondb?sslmode=require…`).
+3. On Render: the **laws** service → **Environment** → **Add environment variable**: key `DATABASE_URL`,
+   value the connection string → **Save, rebuild and deploy**.
+4. In the service's **Logs**, the server says `Progress : kept in the database (ep-…)`.
+
+The server creates its two tables itself (`laws_players`, `laws_state`). It writes only the runners whose
+numbers changed, every 3 seconds, and once more when Render stops it. If the database can't be reached at
+start, the server stops instead of starting an empty game, and Render tries again. If it drops mid-game,
+nothing is lost: the game carries on and saving resumes when it's back. `store.js` holds all of this.
 
 Free-plan limits: the server sleeps after 15 minutes with nobody connected and takes up to a minute to wake
-(the first player to open the link waits; everyone after that is instant);
-saved progress (points, return codes, the rulebook) resets when it sleeps or redeploys. Every push to GitHub
-redeploys it.
+(the first player to open the link waits; everyone after that is instant). With the database, progress
+survives that; without it, names and points reset when it sleeps or redeploys. Every push to
+GitHub redeploys it.
 
 Without any server (e.g. `npx serve`, or the website's **Play solo now**), the big screen runs solo: you
 write the laws yourself in its Arbiter panel.
@@ -281,22 +301,33 @@ lava for 5 seconds"*, *"Touching blue sends you home"*, *"Gravity doubles"*, *"A
 Under the box the phone shows how the game read it (*every 10 seconds → red becomes lava → for 5 seconds*)
 before you submit, or what words it understands if it couldn't read it. Unplayable laws are still rejected.
 
-**When a player leaves** (no page of theirs open for 60 seconds), the laws they wrote are lifted, so new
+**When a player leaves** (no page of theirs open for 20 seconds), the laws they wrote are lifted, so new
 players don't start under laws nobody is around to answer for. The feed says so. The rulebook is
-saved with everyone's progress in `saves/players.json`, so it survives a server restart, locks and all.
+saved with everyone's progress (in the database online, `saves/players.json` on a laptop), so it survives a
+server restart, locks and all. After a restart, each law's author has the same 20 seconds to come back.
+Closing the tab, or leaving the browser for another app, counts as leaving once those 20 seconds pass.
 **New game** on the big screen puts everyone back to 20 points and stage 1, and forgets every law.
 
 ## Entering and saving progress
 
-Phones open on **the gate**: *Enter the World of Laws*. A new runner types a name (names are unique) and gets a
-4-letter **return code**, shown once on a card and always in the header. Progress (points, deepest stage,
-colony) is saved to `saves/players.json` every few seconds and when the server stops, so it survives a restart.
+Phones open on **the gate**: *Enter the World of Laws*. Your **name is your account**: names are unique (in any
+mix of capitals, full-width letters or hidden characters), and your progress is kept under it. A new runner also
+**chooses a secret code** (at least 4 letters or numbers; capitals don't matter). Nothing is emailed or sent: you
+pick it, so you know it.
 
-- **Same phone:** a *Welcome back* card shows your points, stage and code, then *Continue*.
-- **Another phone, or a new `--online` link:** *I've been here before* → your name + return code.
-- **Starting completely fresh:** stop the server and delete the `saves` folder.
+- **Same phone:** you stay signed in. A *Welcome back* card shows your points and stage, then *Continue*.
+- **Another phone or laptop:** your name + your secret code, and you carry on where you left off.
+- **Someone else types your name:** the game says the name is taken and asks for its code. After 5 wrong codes
+  the name is locked for 5 minutes, so codes can't be guessed.
+- **Starting completely fresh:** stop the server and delete the `saves` folder (on a laptop).
 
-Email accounts are planned for when Laws is hosted online; the field is on the gate, marked *coming soon*.
+The server never stores the code itself, only a salted scrypt hash of it. A forgotten code can't be recovered:
+the runner picks a new name. Progress (points, deepest stage, colony) is saved every few seconds and when the
+server stops: in the database online, in `saves/players.json` on a laptop.
+
+**When something can't go through, the screen says why.** Too few points for a law, a law that's still locked
+(90 seconds), too few points to repeal one, or a law the Arbiter refuses: the message is pinned to the bottom of
+the screen, and for a repeal it also appears under that law. Buttons never just grey out silently.
 
 ## The website
 
@@ -320,8 +351,10 @@ JUMP, and the **Laws** button opens the Arbiter over the paused game. On a compu
 
 ```
 laws/
-├── server.js        game server and Arbiter: players, points, the rulebook (Node built-ins only)
-├── package.json     tells Node the js/ files are modules; `npm start` runs the server
+├── server.js        game server and Arbiter: players, points, the rulebook
+├── store.js         where progress is kept: saves/players.json, or the Postgres database (DATABASE_URL)
+├── package.json     `npm start` runs the server; `pg` is only needed for the database
+├── package-lock.json  the exact `pg` version Render installs
 ├── render.yaml      settings for hosting on Render
 ├── index.html       big screen: the course, leaderboard, rulebook, moderator panel
 ├── join.html        the gate and the laws page: enter, write and repeal laws, standings
@@ -329,7 +362,7 @@ laws/
 ├── style.css        big screen
 ├── phone.css        gate and laws page
 ├── play.css         the run
-├── saves/           progress and the rulebook (created by the server; not in git)
+├── saves/           progress and the rulebook on a laptop (created by the server; not in git)
 ├── site/            the public website (GitHub Pages)
 ├── .github/         the workflow that publishes the website
 ├── vendor/          Three.js + its bloom effect files, qrcode-generator (MIT), fonts (SIL OFL)

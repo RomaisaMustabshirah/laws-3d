@@ -24,7 +24,6 @@
       <dl class="ledger">
         <dt>Points held</dt><dd id="wb-points">0</dd>
         <dt>Deepest stage</dt><dd id="wb-stage">1</dd>
-        <dt>Return code</dt><dd><span id="wb-code" class="seal-code"></span></dd>
       </dl>
       <button id="wb-go" class="stamp">Continue</button>
       <button id="wb-other" class="textlink">Not you? Enter as someone new</button>
@@ -32,15 +31,18 @@
 
     <div id="pact" class="sheet">
       <div id="form-new">
-        <p class="sheet-label">New runner</p>
+        <p class="sheet-label">New or returning runner</p>
         <ol class="clauses">
           <li>
-            <label for="name">Write your name. No two runners share one.</label>
-            <input id="name" maxlength="16" autocomplete="nickname" placeholder="your name" />
+            <label for="name">Write your name. No two runners share one: it's yours, and your progress is kept
+              under it.</label>
+            <input id="name" maxlength="16" autocomplete="username" autocapitalize="words" placeholder="your name" />
           </li>
-          <li class="later">
-            <label for="email">Email <em>(later, once Laws goes online)</em></label>
-            <input id="email" type="email" disabled placeholder="not yet" />
+          <li>
+            <label for="code">Your secret code. New here? Choose one, at least 4 letters or numbers. Coming back?
+              Type the one you chose. It keeps your name yours: nobody can enter as you without it.</label>
+            <input id="code" type="password" maxlength="40" autocomplete="current-password" autocapitalize="off"
+                   spellcheck="false" placeholder="secret code" />
           </li>
           <li>
             <span class="clause-text">You start with 20 points. Your laws bind every runner, you included.
@@ -48,24 +50,6 @@
           </li>
         </ol>
         <button id="join-btn" class="stamp">Enter</button>
-        <button id="tab-back" class="textlink">Been here before? Return with your code</button>
-      </div>
-
-      <div id="form-back" class="hidden">
-        <p class="sheet-label">Returning runner</p>
-        <ol class="clauses">
-          <li>
-            <label for="back-name">The name you entered with</label>
-            <input id="back-name" maxlength="16" autocomplete="nickname" placeholder="your name" />
-          </li>
-          <li>
-            <label for="back-code">Your four-letter return code</label>
-            <input id="back-code" class="code-in" maxlength="4" autocomplete="off" autocapitalize="characters"
-                   spellcheck="false" placeholder="····" />
-          </li>
-        </ol>
-        <button id="back-btn" class="stamp">Return</button>
-        <button id="tab-new" class="textlink">First time? Enter as a new runner</button>
       </div>
 
       <p id="join-status" class="status"></p>
@@ -80,15 +64,9 @@
       <div>
         <div id="me-name"></div>
         <div id="me-colony"></div>
-        <div id="me-code" class="me-code"></div>
       </div>
       <div class="points"><span id="me-points">0</span><small>points</small></div>
     </header>
-    <div id="code-note" class="slip hidden">
-      <span id="code-note-code" class="seal-code"></span>
-      <p>Your return code. Keep it: with your name, it brings back your points and stage on another phone or a new link.</p>
-      <button id="code-note-ok" class="textlink">Kept it</button>
-    </div>
     <div id="toast" class="banner hidden"></div>
 
     <a id="run-btn" class="run-btn" href="/play">Enter the Culling</a>
@@ -186,6 +164,7 @@
     </details>
 
     <button id="propose-btn">Submit to the Arbiter</button>
+    <p id="propose-need" class="need hidden"></p>
     <p id="propose-status" class="status"></p>
 
     <h2>The rulebook</h2>
@@ -204,5 +183,6 @@
   </section>
 
   <script type="module" src="js/phone.js"></script>
+  <div id="notice" class="notice hidden" role="alert"></div>
 </body>
 </html>

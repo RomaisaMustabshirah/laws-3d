@@ -267,7 +267,7 @@ const soloGate = {
         <button id="solo-go" class="solo-go">Start running</button>
         <button id="solo-continue" class="solo-alt" hidden>Continue from Stage ${best}</button>
         <p class="solo-note">No account needed: your name and deepest stage stay on this device.
-          Points, return codes and playing with friends need a game server.</p>
+          Points, saved progress and playing with friends need a game server.</p>
       </div>`;
     document.body.appendChild(el);
     this.el = el;

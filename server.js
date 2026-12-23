@@ -6,7 +6,8 @@
 // The server judges every law itself, with the game's own rule engine (js/rules.js), so the game is
 // always open: players can join, run and write laws at any hour, with or without a big screen.
 // The big screen is a view of the game for a TV, plus the host's moderator panel.
-// Only Node's built-in modules are used: nothing to install.
+// On a laptop only Node's built-in modules are used: nothing to install. Online, progress goes to a
+// Postgres database (DATABASE_URL), which needs the `pg` package: see store.js.
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -16,14 +17,14 @@ import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { RuleEngine, validateRule } from './js/rules.js';
+import { openStore } from './store.js';
 
 // ---------------------------------------------------------------- settings
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || process.env.LAWS_PORT || 8000);   // hosts like Render set PORT
 const HOST_KEY = process.env.LAWS_HOST_KEY || '';   // on a hosted server: the big screen's password (?host=…)
 const SAVE_FILE = path.join(ROOT, 'saves', 'players.json');               // progress survives a restart
-const CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';                   // no 0/O or 1/I/L to mix up
-const SAVED_FIELDS = ['pid', 'code', 'name', 'colony', 'points', 'earned', 'stage', 'best', 'best_at', 'deaths'];
+const SAVED_FIELDS = ['pid', 'name', 'secret', 'colony', 'points', 'earned', 'stage', 'best', 'best_at', 'deaths'];
 
 const PROPOSE_COST = 20;        // points a law costs
 const START_POINTS = 20;        // everyone can afford one law straight away
@@ -36,9 +37,9 @@ const RACE_LAW_KILL = 10;       // your law kills another player's runner: you e
 const REPEAL_OWN = 10;          // repealing your own law
 const REPEAL_OTHER = 30;        // repealing someone else's: destroying costs more than creating
 const REPROPOSE_BAN = 120;      // seconds before a repealed law can be written again
-const LEAVE_GRACE = Number(process.env.LAWS_LEAVE_GRACE || 60);   // no page open this long: you've left,
+const LEAVE_GRACE = Number(process.env.LAWS_LEAVE_GRACE || 20);   // no page open this long: you've left,
                                                                   // and your laws are lifted
-const POLL_TIMEOUT = 20;        // a page that stops asking for updates this long is forgotten
+const POLL_TIMEOUT = 8;         // a page that stops asking for updates this long is gone (pages ask every second)
 const RACE_BOARD_SIZE = 20;     // the leaderboard sent out shows the top 20; everyone also gets their own rank
 const COLONIES = [
   { id: 0, name: 'Amber', color: '#ffb020' },
@@ -54,6 +55,7 @@ const ruleSaves = new Map();    // rule id → times a blessing saved a runner
 const recentlyRepealed = new Map();  // law key → when it was repealed (no repeal/re-write ping-pong)
 let gone = [];                  // recently removed laws: { id, text, how } so screens can say why
 const feed = [];                // recent happenings, newest last
+const lastSeen = new Map();     // pid → when their last page was last heard from (it counts towards leaving)
 const clients = new Set();      // open pages: { role, pid, send(json) } (streams) or { …, cid, queue, seen } (polling)
 let gameStart = Date.now();
 let raceDirty = false;
@@ -62,29 +64,40 @@ let publicUrl = (process.env.LAWS_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL 
 
 const now = () => Date.now() / 1000;
 const token = (n = 9) => crypto.randomBytes(n).toString('base64url');
-const nameKey = (s) => s.toLocaleLowerCase();
-const cleanName = (s) => String(s ?? '').split(/\s+/).filter(Boolean).join(' ').slice(0, 16);
+// names are unique however they're typed: "Sara", "SARA", "Ｓａｒａ" and "Sa\u200Bra" are all the same name
+const nameKey = (s) => s.normalize('NFKC').toLocaleLowerCase();
+const cleanName = (s) => String(s ?? '').normalize('NFKC').replace(/\p{Cf}/gu, '')
+  .split(/\s+/).filter(Boolean).join(' ').slice(0, 16);
 const findByName = (name) => [...players.values()].find((p) => nameKey(p.name) === nameKey(name));
 const sameSecret = (a, b) => {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 };
+
+// ---------------------------------------------------------------- secret codes
+// Each runner picks their own code when they first enter. Only a salted hash is kept, never the code.
+const CODE_MIN = 4;
+const CODE_TRIES = 5;           // wrong codes for one name before it's locked…
+const CODE_LOCK = 300;          // …for this many seconds
+const tries = new Map();        // name key → { fails, until }
+const cleanCode = (s) => String(s ?? '').trim().toLowerCase().slice(0, 40);   // capitals don't matter
+function hashCode(code, salt = crypto.randomBytes(12).toString('base64url')) {
+  return `${salt}:${crypto.scryptSync(code, salt, 32).toString('base64url')}`;
+}
+function codeMatches(secret, code) {
+  const [salt] = String(secret).split(':');
+  return !!salt && sameSecret(hashCode(code, salt), secret);
+}
+
 const lawKey = (r) => JSON.stringify([r.when, r.do, r.for]);
 const stageReward = (stage) => Math.min(RACE_STAGE_BASE + stage, RACE_STAGE_MAX);
 
-function newCode() {
-  const taken = new Set([...players.values()].map((p) => p.code));
-  for (;;) {
-    let code = '';
-    for (let i = 0; i < 4; i++) code += CODE_LETTERS[crypto.randomInt(CODE_LETTERS.length)];
-    if (!taken.has(code)) return code;
-  }
-}
-
 // ---------------------------------------------------------------- saving progress (and the rulebook)
+// A runner's account is their name: no two runners share one, and typing it on any phone brings them back.
+let store = null;               // a file on a laptop, the database online (store.js)
+
 function saveSnapshot() {
   return {
-    version: 2,
     players: [...players.values()].map((p) => Object.fromEntries(SAVED_FIELDS.map((k) => [k, p[k]]))),
     rulebook: engine.rules.map((r) => ({
       id: r.id, text: r.text, when: r.when, target: r.target, do: r.do, for: r.for,
@@ -93,27 +106,12 @@ function saveSnapshot() {
   };
 }
 
-function writeSave(snapshot) {
-  fs.mkdirSync(path.dirname(SAVE_FILE), { recursive: true });
-  const tmp = SAVE_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(snapshot, null, 1));
-  fs.renameSync(tmp, SAVE_FILE);       // never leaves a half-written file behind
-}
-
-function loadSave() {
-  let saved;
-  try {
-    if (!fs.existsSync(SAVE_FILE)) return [0, 0];
-    saved = JSON.parse(fs.readFileSync(SAVE_FILE, 'utf8'));
-  } catch (e) {
-    console.log(`  couldn't read ${SAVE_FILE} (${e.message}); starting fresh`);
-    return [0, 0];
-  }
+function applySaved(saved) {
   for (const d of saved.players || []) {
     if (!d || !d.pid || !d.name || findByName(String(d.name))) continue;
     const p = newPlayer(String(d.pid), String(d.name).slice(0, 16), Number(d.colony || 0) % COLONIES.length);
     Object.assign(p, {
-      code: String(d.code || '') || newCode(),
+      secret: d.secret ? String(d.secret) : null,
       points: Number(d.points ?? START_POINTS), earned: Number(d.earned || 0),
       stage: Number(d.stage || 0), best: Number(d.best || 0), best_at: Number(d.best_at || 0),
       deaths: Number(d.deaths || 0),
@@ -128,22 +126,32 @@ function loadSave() {
 }
 
 let lastSaved = '';
+let saving = null;              // the save in progress, so two never overlap
+let saveFailing = false;
 function saveIfChanged() {
+  if (saving || !store) return saving;
   const snapshot = saveSnapshot();
   const text = JSON.stringify(snapshot);
-  if (text === lastSaved) return;
-  try {
-    writeSave(snapshot);
-    lastSaved = text;
-  } catch (e) {
-    console.log(`  couldn't save progress: ${e.message}`);
-  }
+  if (text === lastSaved) return null;
+  saving = store.save(snapshot)
+    .then(() => {
+      lastSaved = text;
+      if (saveFailing) console.log('  progress is being saved again');
+      saveFailing = false;
+    })
+    .catch((e) => {
+      // nothing is lost: everything is still in memory, and the next save tries again
+      if (!saveFailing) console.log(`  couldn't save progress (${e.message}); retrying every few seconds`);
+      saveFailing = true;
+    })
+    .finally(() => { saving = null; });
+  return saving;
 }
 
 // ---------------------------------------------------------------- players
 function newPlayer(pid, name, colony) {
   return {
-    pid, code: '', name, colony, points: START_POINTS, earned: 0,
+    pid, name, secret: null, colony, points: START_POINTS, earned: 0,
     stage: 0, best: 0, best_at: 0, deaths: 0, last_seen: 0,
     away_since: null, savedBy: new Map(),
   };
@@ -161,7 +169,7 @@ function rankOf(p) {
 // what a player may see about themselves (includes their secret pid)
 function own(p) {
   return {
-    pid: p.pid, code: p.code, name: p.name, colony: p.colony, points: p.points, earned: p.earned,
+    pid: p.pid, name: p.name, colony: p.colony, points: p.points, earned: p.earned,
     frozen: false, pending: false, repealing: null, stage: p.stage, best: p.best, rank: rankOf(p),
   };
 }
@@ -293,7 +301,7 @@ function checkLeavers() {
   let changed = false;
   for (const p of players.values()) {
     if (here.has(p.pid)) { p.away_since = null; continue; }
-    if (p.away_since === null) { p.away_since = t; continue; }
+    if (p.away_since === null) { p.away_since = lastSeen.get(p.pid) ?? t; }
     if (t - p.away_since < LEAVE_GRACE) continue;
     const theirs = engine.rules.filter((r) => r.author && r.author.pid === p.pid);
     if (!theirs.length) continue;
@@ -308,7 +316,12 @@ function checkLeavers() {
 let lastBoard = '';
 setInterval(() => {
   const t = now();
-  for (const c of clients) if (c.cid && t - c.seen > POLL_TIMEOUT) clients.delete(c);
+  for (const c of clients) {
+    if (c.cid && t - c.seen > POLL_TIMEOUT) {
+      clients.delete(c);
+      if (c.pid) lastSeen.set(c.pid, Math.max(lastSeen.get(c.pid) || 0, c.seen));   // left when it stopped asking
+    }
+  }
   checkLeavers();
   const board = raceBoard();
   const snap = JSON.stringify(board.map((r) => [r.name, r.points, r.best, r.running]));
@@ -420,6 +433,7 @@ function openStream(req, res, query) {
   req.on('close', () => {
     clearInterval(ping);
     clients.delete(c);
+    if (c.pid) lastSeen.set(c.pid, now());
     if (role === 'host') console.log('  big screen disconnected');
   });
 }
@@ -447,32 +461,59 @@ function poll(req, res, query) {
 }
 
 // ---------------------------------------------------------------- actions (POST)
+// a name that's taken: only its code lets you in, and guessing is slowed down
+function comeBack(p, code) {
+  const key = nameKey(p.name);
+  const t = tries.get(key);
+  if (t && t.until > now()) {
+    const mins = Math.ceil((t.until - now()) / 60);
+    return [429, { field: 'code', error: `Too many wrong codes for ${p.name}. Try again in ${mins} minute${mins === 1 ? '' : 's'}.` }];
+  }
+  if (!code) {
+    return [401, { field: 'code', taken: true, error: `${p.name} is taken. If it's you, type your secret code. If not, choose another name.` }];
+  }
+  if (!p.secret) p.secret = hashCode(code);     // a runner saved before codes existed: their first code becomes theirs
+  else if (!codeMatches(p.secret, code)) {
+    const fails = (t && t.until <= now() && t.fails >= CODE_TRIES ? 0 : t?.fails || 0) + 1;
+    tries.set(key, { fails, until: fails >= CODE_TRIES ? now() + CODE_LOCK : 0 });
+    const left = CODE_TRIES - fails;
+    return [401, { field: 'code', taken: true, error: left > 0
+      ? `Wrong code for ${p.name}. ${left} ${left === 1 ? 'try' : 'tries'} left before this name is locked for 5 minutes. Not you? Choose another name.`
+      : `Wrong code for ${p.name}. This name is locked for 5 minutes.` }];
+  }
+  tries.delete(key);
+  console.log(`  ↺ ${p.name} returned`);
+  return [200, { returning: true, player: own(p), rulebook: rulebookFor(p.pid), colonies: colonyScores(), race: raceBoard() }];
+}
+
 const routes = {
+  // enter with a name and your code: a new name makes a new runner with that code; a name that's taken
+  // needs its code, so nobody can play as someone else
   '/api/join'(body) {
     const name = cleanName(body.name);
+    const code = cleanCode(body.code);
     if (!name) return [400, { error: 'Type a name first.' }];
-    if (findByName(name)) {
-      return [409, { error: `${name} is already in the Culling. If that's you, choose "I've been here before" and use your return code.` }];
+    const known = findByName(name);
+    if (known) return comeBack(known, code);
+    if (code.length < CODE_MIN) {
+      return [400, { field: 'code', error: `Choose a secret code of at least ${CODE_MIN} letters or numbers. You'll need it to enter as ${name} on another phone.` }];
     }
     const sizes = COLONIES.map((c) => [...players.values()].filter((p) => p.colony === c.id).length);
     const colony = sizes.indexOf(Math.min(...sizes));          // the newcomer joins the smallest colony
     const p = newPlayer(token(), name, colony);
-    p.code = newCode();
+    p.secret = hashCode(code);
     players.set(p.pid, p);
     addFeed(`${name} joined the ${COLONIES[colony].name} colony`, colony);
     pushScores();
     console.log(`  + ${name} joined ${COLONIES[colony].name}`);
-    return [200, { player: own(p), rulebook: rulebookFor(p.pid), colonies: colonyScores(), race: raceBoard() }];
+    return [200, { returning: false, player: own(p), rulebook: rulebookFor(p.pid), colonies: colonyScores(), race: raceBoard() }];
   },
 
-  // a returning runner: name + return code bring back their points and stage, on any phone or link
+  // older pages called this to come back; it works the same as entering with a taken name
   '/api/resume'(body) {
-    const name = cleanName(body.name);
-    const code = String(body.code ?? '').replace(/\s/g, '').toUpperCase().slice(0, 8);
-    const p = name ? findByName(name) : null;
-    if (!p || !code || !sameSecret(p.code, code)) return [404, { error: 'No runner with that name and code.' }];
-    console.log(`  ↺ ${p.name} returned`);
-    return [200, { player: own(p), rulebook: rulebookFor(p.pid), colonies: colonyScores(), race: raceBoard() }];
+    const p = findByName(cleanName(body.name));
+    if (!p) return [404, { error: 'No runner with that name.' }];
+    return comeBack(p, cleanCode(body.code));
   },
 
   // a player writes a law: the server judges it at once
@@ -757,12 +798,21 @@ function startTunnel() {
 }
 
 // ---------------------------------------------------------------- start
-const [nPlayers, nLaws] = loadSave();
+let nPlayers = 0, nLaws = 0;
+try {
+  store = await openStore({ saveFile: SAVE_FILE });
+  [nPlayers, nLaws] = applySaved(await store.load());
+} catch (e) {
+  // never start with an empty game over real progress: stop, and the host (Render) starts us again
+  console.error(`  couldn't load progress: ${e.message}`);
+  process.exit(1);
+}
 lastSaved = JSON.stringify(saveSnapshot());
 server.listen(PORT, '0.0.0.0', async () => {
   console.log('');
   console.log('  LAWS game server (the Arbiter)');
-  if (nPlayers || nLaws) console.log(`  Progress    : ${nPlayers} runner${nPlayers === 1 ? '' : 's'} and ${nLaws} law${nLaws === 1 ? '' : 's'} loaded from saves/players.json`);
+  console.log(`  Progress    : kept in ${store.where}` +
+    (nPlayers || nLaws ? ` (${nPlayers} runner${nPlayers === 1 ? '' : 's'} and ${nLaws} law${nLaws === 1 ? '' : 's'} loaded)` : ''));
   const tunnel = process.argv.includes('--online') ? await startTunnel() : null;
   if (process.env.RENDER || (HOST_KEY && publicUrl && !publicUrl.includes('trycloudflare'))) {
     console.log(`  Big screen  : ${publicUrl || 'https://<this address>'}/?host=<your LAWS_HOST_KEY>   (optional)`);
@@ -772,10 +822,22 @@ server.listen(PORT, '0.0.0.0', async () => {
   console.log(`  Players join: ${joinBase()}/join   ${publicUrl ? '(any network, any country)' : '(same Wi-Fi)'}`);
   console.log('  Stop        : Ctrl + C');
   console.log('');
-  const stop = () => {
-    console.log('\n  stopped');
-    try { writeSave(saveSnapshot()); } catch (e) { /* nothing to do */ }
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    console.log('\n  saving and stopping…');
     if (tunnel) tunnel.kill();
+    const last = setTimeout(() => process.exit(0), 15000);   // never hang on the way out
+    try {
+      await saving;
+      await store.save(saveSnapshot());
+      await store.close();
+    } catch (e) {
+      console.log(`  couldn't save on the way out: ${e.message}`);
+    }
+    clearTimeout(last);
+    console.log('  stopped');
     process.exit(0);
   };
   process.on('SIGINT', stop);

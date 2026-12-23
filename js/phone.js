@@ -30,12 +30,6 @@ function enteredThisVisit() {
 function markEntered() {
   try { sessionStorage.setItem('laws-entered', '1'); } catch (e) { /* private mode */ }
 }
-function codeSeen(code) {
-  try { return localStorage.getItem('laws-code-seen') === code; } catch (e) { return false; }
-}
-function markCodeSeen(code) {
-  try { localStorage.setItem('laws-code-seen', code); } catch (e) { /* private mode */ }
-}
 
 // ---------------------------------------------------------------- server calls
 async function post(path, body) {
@@ -59,43 +53,32 @@ function gateStatus(text, bad = true) {
   $('join-status').className = bad ? 'status bad' : 'status good';
 }
 
-function showTab(which) {
-  $('form-new').classList.toggle('hidden', which !== 'new');
-  $('form-back').classList.toggle('hidden', which !== 'back');
-  gateStatus('');
-  $(which === 'new' ? 'name' : 'back-name').focus();
-}
-
+// one name, one runner: a new name joins with the code you choose; a taken name needs its code
 async function join() {
   const name = $('name').value.trim();
-  if (!name) return gateStatus('Type a name first.');
+  const code = $('code').value.trim();
+  if (!name) { $('name').focus(); return gateStatus('Type a name first.'); }
+  if (!code) { $('code').focus(); return gateStatus('Type your secret code too. New here? Choose one, at least 4 letters or numbers.'); }
   $('join-btn').disabled = true;
   try {
-    const data = await post('/api/join', { name });
+    const res = await fetch('/api/join', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, code }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      gateStatus(data.error || `Error ${res.status}`);
+      if (data.field === 'code') { $('code').value = ''; $('code').focus(); }
+      return;
+    }
+    $('code').value = '';
     savePid(data.player.pid);
     enter(data);
+    if (data.returning) toast(`Welcome back, ${data.player.name}. ${data.player.points} points, deepest stage ${Math.max(1, data.player.best)}.`);
+    else toast(`Welcome, ${data.player.name}. Remember your secret code: you'll need it on another phone.`);
   } catch (e) {
-    gateStatus(e.message);
-    if (/already in the Culling/.test(e.message)) $('back-name').value = name;
+    gateStatus("Can't reach the game. Check your connection and try again.");
   } finally {
     $('join-btn').disabled = false;
-  }
-}
-
-async function comeBack() {
-  const name = $('back-name').value.trim();
-  const code = $('back-code').value.replace(/\s/g, '').toUpperCase();
-  if (!name || code.length < 4) return gateStatus('Type your name and your 4-letter code.');
-  $('back-btn').disabled = true;
-  try {
-    const data = await post('/api/resume', { name, code });
-    savePid(data.player.pid);
-    markCodeSeen(data.player.code);       // they clearly know it
-    enter(data);
-  } catch (e) {
-    gateStatus(e.message);
-  } finally {
-    $('back-btn').disabled = false;
   }
 }
 
@@ -104,7 +87,6 @@ function showWelcome(data) {
   $('wb-name').textContent = p.name;
   $('wb-points').textContent = p.points;
   $('wb-stage').textContent = Math.max(1, p.best);
-  $('wb-code').textContent = p.code;
   $('welcome').classList.remove('hidden');
   $('pact').classList.add('hidden');
   $('wb-go').onclick = () => enter(data);
@@ -112,7 +94,7 @@ function showWelcome(data) {
     forgetPid();
     $('welcome').classList.add('hidden');
     $('pact').classList.remove('hidden');
-    showTab('new');
+    $('name').focus();
   };
 }
 
@@ -122,10 +104,6 @@ function enter(data) {
   $('screen-join').classList.add('hidden');
   $('screen-play').classList.remove('hidden');
   renderMe();
-  if (!codeSeen(me.code)) {
-    $('code-note-code').textContent = me.code;
-    $('code-note').classList.remove('hidden');
-  }
   renderRules(data.rulebook || []);
   renderColonies(data.colonies || []);
   renderRace(data.race || []);
@@ -160,6 +138,7 @@ function onVerdict(v) {
   } else {
     s.textContent = 'REJECTED: ' + (v.errors || []).join(' ');
     s.className = 'status bad';
+    notice('Your law was refused: ' + (v.errors || []).join(' '));
   }
 }
 
@@ -169,12 +148,15 @@ function renderMe() {
   document.documentElement.style.setProperty('--colony', c.color);
   $('me-name').textContent = me.name;
   $('me-colony').textContent = `${c.name} colony`;
-  $('me-code').textContent = me.code ? `return code ${me.code}` : '';
   $('me-points').textContent = me.points;
   $('cost').textContent = `(costs ${info.cost} points)`;
-  const can = !me.pending && me.points >= info.cost;
-  $('propose-btn').disabled = !can;
+  // the button stays tappable when you're short of points: tapping it says why it can't go through
+  const short = me.points < info.cost;
+  $('propose-btn').disabled = !!me.pending;
+  $('propose-btn').classList.toggle('short', short);
   $('propose-btn').textContent = me.pending ? 'The Arbiter is judging…' : 'Submit to the Arbiter';
+  $('propose-need').textContent = short ? needText() : '';
+  $('propose-need').classList.toggle('hidden', !short);
 }
 
 function renderRules(rules) {
@@ -214,7 +196,16 @@ function renderRules(rules) {
     x.dataset.cost = String(r.repealCost || 0);
     x.title = r.mine ? 'Repeal your own law' : 'Pay to repeal this law';
     x.addEventListener('click', () => {
-      if (confirm(`Repeal Rule ${r.id} for ${r.repealCost} points?`)) repeal(r.id);
+      // locked, or too dear: say so on screen instead of doing nothing
+      const left = Math.max(0, Math.ceil((Number(x.dataset.unlock) - Date.now()) / 1000));
+      if (left > 0) {
+        return refuse(`Rule ${r.id} can't be repealed yet: a new law stands for 90 seconds first. ${clock(left)} to go.`, li);
+      }
+      if (me.points < r.repealCost) {
+        return refuse(`Not enough points to repeal Rule ${r.id}. It costs ${r.repealCost}${r.mine ? ' (it\'s your own law)' : ''}; you have ${me.points}. ` +
+          'Clear stages to earn more.', li);
+      }
+      if (confirm(`Repeal Rule ${r.id} for ${r.repealCost} points?`)) repeal(r.id, li);
     });
     li.appendChild(x);
     ol.appendChild(li);
@@ -228,24 +219,46 @@ function tickRepeal() {
   for (const x of document.querySelectorAll('#rules .rule-x')) {
     const left = Math.max(0, Math.ceil((Number(x.dataset.unlock) - now) / 1000));
     const cost = Number(x.dataset.cost);
-    const afford = me && me.points >= cost && !me.repealing;
-    x.disabled = left > 0 || !afford;
-    x.textContent = left > 0 ? `🔒 ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `✕ ${cost} pts`;
+    const afford = me && me.points >= cost;
+    x.textContent = left > 0 ? `🔒 ${clock(left)}` : `✕ ${cost} pts`;
+    x.classList.toggle('locked', left > 0);
     x.classList.toggle('poor', left === 0 && !afford);
   }
 }
 setInterval(tickRepeal, 1000);
 
-async function repeal(id) {
-  const s = $('propose-status');
+async function repeal(id, li) {
   try {
     const res = await post('/api/repeal', { pid: me.pid, ruleId: id });
-    s.textContent = `Rule ${id} has been repealed (−${res.price} points).`;
-    s.className = 'status good';
+    notice(`Rule ${id} has been repealed (−${res.price} points).`, false);
   } catch (e) {
-    s.textContent = e.message;
-    s.className = 'status bad';
+    refuse(e.message, li);
   }
+}
+
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const needText = () => `A law costs ${info.cost} points and you have ${me.points}. Clear stages to earn more.`;
+
+// a message that can't be missed: pinned to the bottom of the screen for a few seconds
+let noticeTimer = null;
+function notice(text, bad = true) {
+  const n = $('notice');
+  n.textContent = text;
+  n.className = 'notice' + (bad ? ' bad' : '');
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => n.classList.add('hidden'), bad ? 5000 : 3500);
+}
+
+// why a law or a repeal didn't go through: on the screen, and under the law it's about
+function refuse(text, li = null) {
+  notice(text, true);
+  if (!li) return;
+  li.querySelector('.why')?.remove();
+  const why = document.createElement('span');
+  why.className = 'why';
+  why.textContent = text;
+  li.appendChild(why);
+  setTimeout(() => why.remove(), 6000);
 }
 
 function renderColonies(colonies) {
@@ -440,6 +453,10 @@ $('w-text').addEventListener('focus', () => {
 // ---------------------------------------------------------------- propose
 async function propose() {
   const s = $('propose-status');
+  if (me.points < info.cost) {
+    s.textContent = '';                   // the line under the button already says it
+    return notice('Not enough points to write a law. ' + needText());
+  }
   const rule = currentRule();
   if (!rule) {
     s.textContent = $('w-text').value.trim() ? 'The game can\'t read a law in those words yet: see the hint above.' : 'Write a law first, or pick one.';
@@ -469,6 +486,7 @@ async function propose() {
   } catch (e) {
     s.textContent = e.message;
     s.className = 'status bad';
+    notice(e.message);
   }
 }
 
@@ -494,16 +512,8 @@ async function start() {
   syncBuilder();
   updatePreview();
   $('join-btn').addEventListener('click', join);
-  $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
-  $('back-btn').addEventListener('click', comeBack);
-  $('back-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') comeBack(); });
-  $('back-code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase(); });
-  $('tab-new').addEventListener('click', () => showTab('new'));
-  $('tab-back').addEventListener('click', () => showTab('back'));
-  $('code-note-ok').addEventListener('click', () => {
-    markCodeSeen(me.code);
-    $('code-note').classList.add('hidden');
-  });
+  $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('code').focus(); });
+  $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
   $('propose-btn').addEventListener('click', propose);
 
   const pid = loadPid();
