@@ -11,6 +11,8 @@ get exploited. They can also be **repealed** (for a price), **overruled** by a n
 The **Arbiter** is the game server. It reads every law (written in plain words, picked from a list, or built
 step by step), refuses laws that would make the game unplayable, and accepts the rest on the spot.
 
+**Play with friends:** https://laws-x3nm.onrender.com/join · **Play solo / about:** https://romaisamustabshirah.github.io/laws-3d/
+
 ## Status
 
 | Part | What | State |
@@ -85,21 +87,22 @@ once, which suits about 100 players. The leaderboard sent out shows the top 20; 
 
 ### Putting the server online (a fixed address, laptop off)
 
-The game can run on [Render](https://render.com)'s free plan straight from this GitHub repo, at a fixed
-address like `https://laws.onrender.com`. `render.yaml` holds the settings.
+The game runs on [Render](https://render.com)'s free plan straight from this GitHub repo, at
+**https://laws-x3nm.onrender.com**. `render.yaml` holds the settings. To set it up again (or on another account):
 
 1. On render.com, sign in with GitHub, choose **New → Blueprint**, and pick this repository.
 2. When it asks for **LAWS_HOST_KEY**, type a password only you know (e.g. `moon-river-42`).
 3. Wait for the deploy to finish. Render shows the address.
-4. **Players:** `https://<your-address>/join`. That's all they need, at any hour: the server judges the laws.
-5. **Big screen (optional, for a TV at a party or to moderate):** `https://<your-address>/?host=<your password>`.
+4. **Players:** https://laws-x3nm.onrender.com/join. That's all they need, at any hour: the server judges the laws.
+5. **Big screen (optional, for a TV at a party or to moderate):** `https://laws-x3nm.onrender.com/?host=<your password>`.
    Without the password, the address opens the name board, like any player.
 
 Not using the Blueprint? **New → Web Service**, pick the repo, Language **Node**, Build command
 `echo "nothing to install"`, Start command `node server.js`, Instance type **Free**, and add the environment
 variable `LAWS_HOST_KEY`.
 
-Free-plan limits: the server sleeps after 15 minutes with nobody connected and takes about a minute to wake;
+Free-plan limits: the server sleeps after 15 minutes with nobody connected and takes up to a minute to wake
+(the first player to open the link waits; everyone after that is instant);
 saved progress (points, return codes, the rulebook) resets when it sleeps or redeploys. Every push to GitHub
 redeploys it.
 
@@ -307,8 +310,8 @@ JUMP, and the **Laws** button opens the Arbiter over the paused game. On a compu
 
 - **Turn it on once:** on GitHub, the repository's **Settings → Pages → Build and deployment → Source:
   GitHub Actions**. The repository has to be public on a free account.
-- **Play with friends button:** when the game server is online (e.g. on Render), put its address in
-  `FRIENDS_SERVER` near the bottom of `site/index.html`.
+- **Play with friends button:** links to the game server set in `FRIENDS_SERVER` near the bottom of
+  `site/index.html` (now `https://laws-x3nm.onrender.com`). Set it to `''` to show the "host a game night" text instead.
 - **Google:** add the site in [Google Search Console](https://search.google.com/search-console)
   (URL prefix: the address above), paste its verification tag where `site/index.html` marks the spot,
   push, verify, then submit `sitemap.xml`.

@@ -161,7 +161,9 @@
         </div>
         <div class="way" id="friends">
           <h3>With friends</h3>
-          <p data-friends-ready hidden>Open the join link and enter with a name. The game is always open.</p>
+          <p data-friends-ready hidden>Enter with a name and run. Everyone who joins shares the same world and the
+            same laws, from anywhere. If nobody has played for a while, the first load can take up to a minute
+            while the server wakes.</p>
           <a class="stamp" data-friends-ready hidden href="#">Join a game</a>
           <div data-friends-later>
             <p>Playing together needs the game server. Run it from your laptop: everyone on your Wi-Fi scans the
@@ -186,9 +188,9 @@
   </footer>
 
   <script>
-    // When the game server is online, put its address here, e.g. 'https://laws.onrender.com'.
-    // The "With friends" button then links straight to it.
-    const FRIENDS_SERVER = '';
+    // The game server's address (on Render). The "With friends" button links straight to it.
+    // Set it to '' to go back to the "how to host a game night" text.
+    const FRIENDS_SERVER = 'https://laws-x3nm.onrender.com';
     if (FRIENDS_SERVER) {
       for (const el of document.querySelectorAll('[data-friends-ready]')) el.hidden = false;
       for (const el of document.querySelectorAll('[data-friends-later]')) el.hidden = true;
