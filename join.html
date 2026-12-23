@@ -64,7 +64,25 @@
     </header>
     <div id="toast" class="banner hidden"></div>
 
+    <!-- in a private game: the link to share, and the way out -->
+    <div id="room-on" class="room hidden">
+      <p class="room-title">Private game <span id="room-count"></span></p>
+      <p class="room-note">Only people with this link can get in. It ends when everyone has left.</p>
+      <div class="room-link">
+        <input id="room-url" readonly aria-label="Link to this private game" />
+        <button id="room-copy" type="button">Copy</button>
+        <button id="room-share" type="button" class="hidden">Share</button>
+      </div>
+      <button id="room-leave" type="button" class="textlink">Leave, back to the public game</button>
+    </div>
+
     <a id="run-btn" class="run-btn" href="/play">Enter the Culling</a>
+
+    <!-- in the public game: start a private one -->
+    <div id="room-off" class="room-off">
+      <button id="room-new" type="button" class="room-new">Play with friends privately</button>
+      <p class="room-note">You get a link to send. Only they can get in, and it ends when everyone leaves.</p>
+    </div>
 
     <h2>Standings</h2>
     <div id="race"></div>

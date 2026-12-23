@@ -283,6 +283,9 @@ const link = HOST ? null : new PlayerLink({
   onMe(me) {
     state.me = me;
     showPoints(me.points);
+    document.getElementById('hud').classList.toggle('private', !!me.room);
+    const pp = document.getElementById('pause-private');
+    if (pp) pp.hidden = !me.room;
   },
   onRulebook: (rules, gone) => syncRulebook(rules, gone),
   onRace(board) {
@@ -558,6 +561,7 @@ const pauser = {
       <div id="pause" class="hidden">
         <p class="pause-title">Paused</p>
         <p id="pause-points" class="pause-points"></p>
+        <p id="pause-private" class="pause-points" hidden>In a private game</p>
         <button id="pause-resume" class="pause-main">Resume</button>
         <button id="pause-laws" class="pause-alt">Laws</button>
         <button id="pause-sound" class="pause-alt"></button>

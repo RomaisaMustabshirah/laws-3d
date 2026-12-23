@@ -363,3 +363,31 @@ textarea::placeholder { color: #6c6357; font-family: "Shippori Mincho", serif; f
   .vows, .clause-text { font-size: 13px; }
   .gate-credit { grid-column: 1 / -1; margin-top: 12px; }
 }
+
+/* ---------------------------------------------------------------- private games */
+.room {
+  margin-top: 14px; padding: 14px 14px 10px;
+  background: var(--paper); color: var(--paper-ink);
+  border-left: 4px solid var(--accent);
+}
+.room-title { margin: 0; font-family: "Yuji Syuku", "Shippori Mincho", serif; font-size: 22px; }
+.room-title span { font-family: "Shippori Mincho", serif; font-size: 13px; color: var(--paper-faint); }
+.room .room-note { margin: 4px 0 10px; color: var(--paper-faint); }
+.room-link { display: flex; gap: 6px; }
+.room-link input {
+  flex: 1; min-width: 0; padding: 8px; border: 1px solid #b4a891; border-radius: 2px;
+  background: #f4eedf; color: var(--paper-ink); font-family: inherit; font-size: 13px;
+}
+.room-link button {
+  width: auto; margin: 0; padding: 8px 12px; border-radius: 2px;
+  background: var(--paper-ink); color: var(--paper); font-family: inherit; font-size: 14px;
+}
+.room .textlink { margin-top: 8px; font-size: 13px; }
+.room-off { margin: 4px 0 0; }
+.room-new {
+  margin: 0; background: transparent; color: var(--text);
+  border: 1px solid var(--line); border-radius: 2px; padding: 11px;
+  font-family: inherit; font-size: 15px;
+}
+.room-new:hover { border-color: var(--accent); }
+.room-note { margin: 6px 0 0; font-size: 13px; color: var(--muted); }

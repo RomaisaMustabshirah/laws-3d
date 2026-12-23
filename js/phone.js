@@ -13,6 +13,7 @@ let chosenPick = null;      // index into PRESETS, or null when using the builde
 let mode = 'words';         // which way the law is being written: 'words' | 'pick' | 'builder'
 let toastTimer = null;
 let events = null;
+const LINK_ROOM = new URLSearchParams(location.search).get('room');   // opened from a private game's link
 
 // ---------------------------------------------------------------- storage (rejoin after refresh)
 function savePid(pid) {
@@ -62,7 +63,7 @@ async function join() {
   $('join-btn').disabled = true;
   try {
     const res = await fetch('/api/join', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, code }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, code, room: LINK_ROOM }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -75,6 +76,8 @@ async function join() {
     savePid(data.player.pid);
     enter(data);
     toast(data.returning ? `Welcome back, ${data.player.name}.` : `Welcome, ${data.player.name}. Don't forget your code.`);
+    if (data.roomProblem) notice(data.roomProblem);
+    forgetLinkRoom();
   } catch (e) {
     gateStatus("Can't reach the game. Check your connection and try again.");
   } finally {
@@ -126,6 +129,11 @@ function listen() {
       s.className = msg.ok ? 'status good' : 'status bad';
     }
     if (msg.type === 'race') renderRace(msg.board);
+    if (msg.type === 'room') {
+      // moved to another game (or it ended): start this page again in the right one
+      if (msg.ended) remember('laws-room-ended', '1');
+      location.replace(location.pathname + (EMBEDDED ? '?embed=1' : ''));
+    }
   });
 }
 
@@ -157,6 +165,60 @@ function renderMe() {
   $('propose-btn').textContent = me.pending ? 'The Arbiter is judging…' : 'Send to the Arbiter';
   $('propose-need').textContent = short ? needText() : '';
   $('propose-need').classList.toggle('hidden', !short);
+  renderRoom();
+}
+
+// ---------------------------------------------------------------- private games
+const roomUrl = () => `${location.origin}/join?room=${me.room}`;
+function renderRoom() {
+  const inRoom = !!me.room;
+  $('room-on').classList.toggle('hidden', !inRoom);
+  $('room-off').classList.toggle('hidden', inRoom || EMBEDDED);
+  document.body.classList.toggle('in-room', inRoom);
+  if (!inRoom) return;
+  $('room-url').value = roomUrl();
+  $('room-count').textContent = me.roomPlayers > 1 ? `(${me.roomPlayers} here)` : '(just you so far)';
+  $('room-share').classList.toggle('hidden', !navigator.share);
+}
+
+async function startRoom() {
+  $('room-new').disabled = true;
+  try {
+    await post('/api/room/new', { pid: me.pid });     // the page reloads into it when the server says so
+  } catch (e) {
+    notice(e.message);
+    $('room-new').disabled = false;
+  }
+}
+
+async function copyRoom() {
+  try {
+    await navigator.clipboard.writeText(roomUrl());
+  } catch (e) {
+    $('room-url').select();
+    document.execCommand('copy');
+  }
+  notice('Link copied. Send it to your friends.', false);
+}
+
+function shareRoom() {
+  navigator.share({ title: 'Laws', text: `Play Laws with me. Our private game:`, url: roomUrl() }).catch(() => {});
+}
+
+async function leaveRoom() {
+  if (!confirm('Leave this private game? Your points here stay behind, and it ends once everyone has left.')) return;
+  try { await post('/api/room/leave', { pid: me.pid }); } catch (e) { notice(e.message); }
+}
+
+function remember(key, value) {
+  try { sessionStorage.setItem(key, value); } catch (e) { /* private mode */ }
+}
+function recall(key) {
+  try { const v = sessionStorage.getItem(key); sessionStorage.removeItem(key); return v; } catch (e) { return null; }
+}
+// once you're in, the address no longer needs ?room= (so a reload after leaving doesn't pull you back)
+function forgetLinkRoom() {
+  if (LINK_ROOM) history.replaceState(null, '', location.pathname + (EMBEDDED ? '?embed=1' : ''));
 }
 
 function renderRules(rules) {
@@ -514,12 +576,30 @@ async function start() {
   $('name').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('code').focus(); });
   $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
   $('propose-btn').addEventListener('click', propose);
+  $('room-new').addEventListener('click', startRoom);
+  $('room-copy').addEventListener('click', copyRoom);
+  $('room-share').addEventListener('click', shareRoom);
+  $('room-leave').addEventListener('click', leaveRoom);
+  $('room-url').addEventListener('focus', (e) => e.target.select());
+  if (recall('laws-room-ended')) setTimeout(() => notice('That private game has ended. You\'re back in the public game.'), 300);
+  if (LINK_ROOM) $('join-btn').textContent = 'Enter the private game';
 
   const pid = loadPid();
   if (pid) {
     const res = await fetch(`/api/me?pid=${encodeURIComponent(pid)}`).catch(() => null);
     if (res && res.ok) {
-      const data = await res.json();
+      let data = await res.json();
+      // opened a private game's link on a phone that's already signed in: go straight in
+      if (LINK_ROOM && data.player.room !== LINK_ROOM.toLowerCase()) {
+        try {
+          data = await post('/api/room/enter', { pid, room: LINK_ROOM });
+          markEntered();
+        } catch (e) {
+          setTimeout(() => notice(e.message), 300);
+        }
+      }
+      forgetLinkRoom();
+      if (LINK_ROOM && data.player.room) { enter(data); return; }
       // already through the gate this visit (e.g. back from running): skip the welcome card
       if (enteredThisVisit()) enter(data);
       else showWelcome(data);

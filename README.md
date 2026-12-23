@@ -35,6 +35,16 @@ for 2 minutes. When a player leaves (no page of theirs open for 20 seconds), the
 
 Other runners on your stage show up as ghosts in their colony's colour, with their names over their heads.
 
+## Private games
+
+On the laws page, *Play with friends privately* opens a private game and gives you a link like
+`…/join?room=k7qp-m3xd-9hta` to send. Only people with the link can get in. It's its own world: its own laws,
+standings and ghosts, and everyone starts there with 20 points at Stage 1. Your public points aren't touched.
+
+A private game is temporary. Once nobody has been in it for 2 minutes it ends, and everything in it (points,
+stages, laws) is gone. The 2 minutes are there so you can switch apps to send the link without it ending.
+Up to 30 players fit in one.
+
 ## Laws that can't break the game
 
 Laws can be deadly but never unplayable:
