@@ -170,7 +170,7 @@ export class Crowd {
       row.className = 'colony-row';
       row.style.borderLeftColor = c.color;
       const name = document.createElement('span');
-      name.textContent = `${c.name} · ${c.members}`;
+      name.textContent = `${c.name} (${c.members})`;
       const pts = document.createElement('b');
       pts.textContent = `${c.earned} pts`;
       row.append(name, pts);

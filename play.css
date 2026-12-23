@@ -71,7 +71,6 @@ html, body {
   background: rgba(8, 7, 6, 0.78); color: #e9e1cf; text-align: center;
   font-family: "Shippori Mincho", Georgia, serif;
 }
-.pause-kicker { margin: 0; font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; color: #8f8577; }
 .pause-title { margin: 0 0 14px; font-family: "Yuji Syuku", serif; font-size: 30px; padding: 0 20px; }
 #pause button { width: min(320px, 80vw); margin: 0; padding: 13px; border-radius: 2px; font-family: inherit; font-size: 15px; }
 .pause-main {

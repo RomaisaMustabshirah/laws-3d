@@ -18,6 +18,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { RuleEngine, validateRule } from './js/rules.js';
 import { openStore } from './store.js';
+import { isRude } from './filter.js';
 
 // ---------------------------------------------------------------- settings
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -239,6 +240,7 @@ function forgetLaw(rule, how) {
 // Returns { ok, rule, overrules, errors }.
 function judge(raw, author) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, errors: ['That isn\'t a law.'] };
+  if (isRude(raw.text)) return { ok: false, errors: ['The Arbiter won\'t announce that. Try other words.'] };
   const check = validateRule(raw);
   if (!check.ok) return { ok: false, errors: check.errors };
   const at = recentlyRepealed.get(lawKey(check.rule));
@@ -307,7 +309,7 @@ function checkLeavers() {
     if (!theirs.length) continue;
     for (const r of theirs) forgetLaw(r, `${p.name} left the Culling`);
     const ids = theirs.map((r) => r.id).join(', ');
-    addFeed(`${p.name} left the Culling: their law${theirs.length > 1 ? 's' : ''} (${ids}) ${theirs.length > 1 ? 'are' : 'is'} lifted`, p.colony);
+    addFeed(`${p.name} left. Rule${theirs.length > 1 ? 's' : ''} ${ids} lifted`, p.colony);
     changed = true;
   }
   if (changed) sendRulebook();
@@ -338,6 +340,32 @@ setInterval(() => {
   }
 }, 500);
 setInterval(saveIfChanged, 3000);
+
+// ---------------------------------------------------------------- ghost runners
+// Everyone on the same stage runs the same course, so each runner sees the others there as ghosts.
+// Phones send where they are a few times a second; twice a second each gets where the others are.
+const GHOST_FRESH = 2.5;        // seconds: a runner not heard from for longer isn't shown
+const GHOST_MAX = 10;           // at most this many ghosts on one screen
+setInterval(() => {
+  const t = now();
+  const byStage = new Map();
+  for (const p of players.values()) {
+    if (!p.ghost || t - p.ghost.t > GHOST_FRESH) continue;
+    if (!byStage.has(p.ghost.stage)) byStage.set(p.ghost.stage, []);
+    byStage.get(p.ghost.stage).push(p);
+  }
+  const pages = new Map();      // pid → its open pages, built once
+  for (const c of clients) if (c.pid) (pages.get(c.pid) || pages.set(c.pid, []).get(c.pid)).push(c);
+  for (const [stage, here] of byStage) {
+    if (here.length < 2) continue;
+    for (const p of here) {
+      const list = here.filter((o) => o !== p).slice(0, GHOST_MAX).map((o) => ({
+        n: o.name, c: o.colony, x: o.ghost.x, y: o.ghost.y, z: o.ghost.z, h: o.ghost.h,
+      }));
+      for (const c of pages.get(p.pid) || []) c.push({ type: 'ghosts', stage, list });
+    }
+  }
+}, 500);
 
 // ---------------------------------------------------------------- HTTP helpers
 const TYPES = {
@@ -455,7 +483,7 @@ function poll(req, res, query) {
   c.queue = [];
   // only the newest leaderboard, scores, rulebook and "you" matter: drop older copies
   const latest = new Map();
-  out.forEach((m, i) => { if (['race', 'you', 'scores', 'rulebook'].includes(m.type)) latest.set(m.type, i); });
+  out.forEach((m, i) => { if (['race', 'you', 'scores', 'rulebook', 'ghosts'].includes(m.type)) latest.set(m.type, i); });
   out = out.filter((m, i) => !latest.has(m.type) || latest.get(m.type) === i);
   json(res, { cid: c.cid, messages: out });
 }
@@ -467,10 +495,10 @@ function comeBack(p, code) {
   const t = tries.get(key);
   if (t && t.until > now()) {
     const mins = Math.ceil((t.until - now()) / 60);
-    return [429, { field: 'code', error: `Too many wrong codes for ${p.name}. Try again in ${mins} minute${mins === 1 ? '' : 's'}.` }];
+    return [429, { field: 'code', error: `Too many wrong codes. ${p.name} is locked for ${mins} min.` }];
   }
   if (!code) {
-    return [401, { field: 'code', taken: true, error: `${p.name} is taken. If it's you, type your secret code. If not, choose another name.` }];
+    return [401, { field: 'code', taken: true, error: `${p.name} is taken. Type its code, or pick another name.` }];
   }
   if (!p.secret) p.secret = hashCode(code);     // a runner saved before codes existed: their first code becomes theirs
   else if (!codeMatches(p.secret, code)) {
@@ -478,8 +506,8 @@ function comeBack(p, code) {
     tries.set(key, { fails, until: fails >= CODE_TRIES ? now() + CODE_LOCK : 0 });
     const left = CODE_TRIES - fails;
     return [401, { field: 'code', taken: true, error: left > 0
-      ? `Wrong code for ${p.name}. ${left} ${left === 1 ? 'try' : 'tries'} left before this name is locked for 5 minutes. Not you? Choose another name.`
-      : `Wrong code for ${p.name}. This name is locked for 5 minutes.` }];
+      ? `Wrong code. ${left} ${left === 1 ? 'try' : 'tries'} left.`
+      : `Wrong code. ${p.name} is locked for 5 min.` }];
   }
   tries.delete(key);
   console.log(`  ↺ ${p.name} returned`);
@@ -495,15 +523,16 @@ const routes = {
     if (!name) return [400, { error: 'Type a name first.' }];
     const known = findByName(name);
     if (known) return comeBack(known, code);
+    if (isRude(name)) return [400, { field: 'name', error: 'Pick another name.' }];
     if (code.length < CODE_MIN) {
-      return [400, { field: 'code', error: `Choose a secret code of at least ${CODE_MIN} letters or numbers. You'll need it to enter as ${name} on another phone.` }];
+      return [400, { field: 'code', error: `Pick a secret code, at least ${CODE_MIN} characters.` }];
     }
     const sizes = COLONIES.map((c) => [...players.values()].filter((p) => p.colony === c.id).length);
     const colony = sizes.indexOf(Math.min(...sizes));          // the newcomer joins the smallest colony
     const p = newPlayer(token(), name, colony);
     p.secret = hashCode(code);
     players.set(p.pid, p);
-    addFeed(`${name} joined the ${COLONIES[colony].name} colony`, colony);
+    addFeed(`${name} joined ${COLONIES[colony].name}`, colony);
     pushScores();
     console.log(`  + ${name} joined ${COLONIES[colony].name}`);
     return [200, { returning: false, player: own(p), rulebook: rulebookFor(p.pid), colonies: colonyScores(), race: raceBoard() }];
@@ -551,7 +580,7 @@ const routes = {
     p.points -= price;
     recentlyRepealed.set(lawKey(rule), Date.now());
     forgetLaw(rule, `repealed by ${p.name}`);
-    addFeed(`${p.name} paid ${price} to repeal Rule ${rule.id}`, p.colony);
+    addFeed(`${p.name} repealed Rule ${rule.id} (${price})`, p.colony);
     send({ type: 'repeal_result', ruleId: rule.id, ok: true, price, error: '' }, { pid: p.pid });
     sendRulebook();
     pushPlayer(p);
@@ -560,6 +589,18 @@ const routes = {
   },
 
   // ---------- racing: every phone runs the course itself
+  // where a runner is on their stage, for the others' ghosts
+  '/api/run/pos'(body) {
+    const p = players.get(body.pid);
+    if (!p) return [404, { error: 'unknown player' }];
+    const n = (v) => (Number.isFinite(Number(v)) ? Math.max(-1e4, Math.min(1e4, Number(v))) : 0);
+    p.ghost = {
+      stage: Math.max(1, Math.min(999, Math.trunc(Number(body.stage) || 1))),
+      x: n(body.x), y: n(body.y), z: n(body.z), h: n(body.h), t: now(),
+    };
+    return [200, { ok: true }];
+  },
+
   '/api/run/progress'(body) {
     const p = players.get(body.pid);
     if (!p) return [404, { error: 'unknown player' }];
@@ -579,7 +620,7 @@ const routes = {
       if (first) {
         const reward = stageReward(stage);
         give(p, reward);
-        send({ type: 'award', amount: reward, reason: `You cleared Stage ${stage - 1}` }, { pid: p.pid });
+        send({ type: 'award', amount: reward, reason: `Stage ${stage - 1} cleared` }, { pid: p.pid });
         pushPlayer(p);
         pushScores();
         if (stage % 3 === 0) addFeed(`${p.name} reached Stage ${stage}`, p.colony);
@@ -607,9 +648,9 @@ const routes = {
       const author = rule.author && players.get(rule.author.pid);
       if (author && author !== p) {
         give(author, RACE_LAW_KILL);
-        send({ type: 'award', amount: RACE_LAW_KILL, reason: `Your Rule ${rule.id} struck down ${p.name}` }, { pid: author.pid });
+        send({ type: 'award', amount: RACE_LAW_KILL, reason: `Rule ${rule.id} got ${p.name}` }, { pid: author.pid });
         pushPlayer(author);
-        addFeed(`${author.name}'s Rule ${rule.id} struck down ${p.name}`, author.colony);
+        addFeed(`Rule ${rule.id} (${author.name}) got ${p.name}`, author.colony);
       }
     }
     pushScores();
@@ -630,10 +671,10 @@ const routes = {
     const author = rule.author && players.get(rule.author.pid);
     if (author && author !== p) {
       give(author, RACE_LAW_SAVE);
-      send({ type: 'award', amount: RACE_LAW_SAVE, reason: `Your blessing, Rule ${rule.id}, saved ${p.name}` }, { pid: author.pid });
+      send({ type: 'award', amount: RACE_LAW_SAVE, reason: `Rule ${rule.id} saved ${p.name}` }, { pid: author.pid });
       pushPlayer(author);
       pushScores();
-      addFeed(`${author.name}'s blessing saved ${p.name}`, author.colony);
+      addFeed(`Rule ${rule.id} (${author.name}) saved ${p.name}`, author.colony);
     }
     return [200, { ok: true }];
   },
@@ -661,7 +702,7 @@ const routes = {
   '/api/host/clear'() {
     for (const r of [...engine.rules]) forgetLaw(r, 'the rulebook was cleared');
     engine.clear();
-    addFeed('The host cleared the rulebook. Every law is forgotten.');
+    addFeed('The host cleared every law');
     sendRulebook();
     return [200, { ok: true }];
   },
@@ -678,7 +719,7 @@ const routes = {
       Object.assign(p, { points: START_POINTS, earned: 0, stage: 0, best: 0, best_at: 0, deaths: 0 });
       pushPlayer(p);
     }
-    addFeed('A new game begins. Every law is forgotten.');
+    addFeed('New game. Every law is gone');
     send({ type: 'newgame' });
     sendRulebook();
     raceDirty = true;

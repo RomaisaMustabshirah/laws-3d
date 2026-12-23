@@ -11,7 +11,6 @@
   <!-- ---------------- the gate: an entry decree ---------------- -->
   <section id="screen-join" class="gate">
     <header class="gate-head">
-      <p class="gate-kicker">Culling · entry decree</p>
       <h1 class="gate-title">Laws</h1>
       <span class="hanko" aria-hidden="true">法</span>
       <p class="gate-line">Whoever enters is bound by what the others write.</p>
@@ -19,7 +18,7 @@
 
     <!-- this phone has played before -->
     <div id="welcome" class="sheet hidden">
-      <p class="sheet-label">Returning runner</p>
+      <p class="sheet-label">Welcome back</p>
       <p id="wb-name" class="sheet-name"></p>
       <dl class="ledger">
         <dt>Points held</dt><dd id="wb-points">0</dd>
@@ -31,22 +30,18 @@
 
     <div id="pact" class="sheet">
       <div id="form-new">
-        <p class="sheet-label">New or returning runner</p>
         <ol class="clauses">
           <li>
-            <label for="name">Write your name. No two runners share one: it's yours, and your progress is kept
-              under it.</label>
+            <label for="name">Your name. Nobody else can take it.</label>
             <input id="name" maxlength="16" autocomplete="username" autocapitalize="words" placeholder="your name" />
           </li>
           <li>
-            <label for="code">Your secret code. New here? Choose one, at least 4 letters or numbers. Coming back?
-              Type the one you chose. It keeps your name yours: nobody can enter as you without it.</label>
+            <label for="code">A secret code, 4 or more characters. You'll need it on another phone.</label>
             <input id="code" type="password" maxlength="40" autocomplete="current-password" autocapitalize="off"
                    spellcheck="false" placeholder="secret code" />
           </li>
           <li>
-            <span class="clause-text">You start with 20 points. Your laws bind every runner, you included.
-            Clear stages, or let your laws strike runners down, to earn more.</span>
+            <span class="clause-text">You start with 20 points. A law costs 20, and it binds you too.</span>
           </li>
         </ol>
         <button id="join-btn" class="stamp">Enter</button>
@@ -70,12 +65,11 @@
     <div id="toast" class="banner hidden"></div>
 
     <a id="run-btn" class="run-btn" href="/play">Enter the Culling</a>
-    <p class="hint">Run the course yourself. New stages earn points, and so do laws that strike other runners down. Most points leads.</p>
 
     <h2>Standings</h2>
     <div id="race"></div>
 
-    <h2>Propose a law <small id="cost"></small></h2>
+    <h2>Write a law <small id="cost"></small></h2>
 
     <details id="words" open>
       <summary>In your own words</summary>
@@ -85,12 +79,12 @@
     </details>
 
     <details open>
-      <summary>Quick picks: laws ready to send</summary>
+      <summary>Ready-made</summary>
       <div id="picks"></div>
     </details>
 
     <details id="builder">
-      <summary>Build it step by step</summary>
+      <summary>Step by step</summary>
 
       <label for="b-text">The law, as it will be announced</label>
       <input id="b-text" maxlength="100" placeholder="Whoever jumps grows heavier." />
@@ -163,16 +157,12 @@
       <pre id="preview"></pre>
     </details>
 
-    <button id="propose-btn">Submit to the Arbiter</button>
+    <button id="propose-btn">Send to the Arbiter</button>
     <p id="propose-need" class="need hidden"></p>
     <p id="propose-status" class="status"></p>
 
     <h2>The rulebook</h2>
-    <p class="hint">Not every law has to be deadly. A <b>blessing</b> helps every runner: a ward that stops laws killing
-      for a few seconds (2.5 seconds into every stage), a banishing that clears the spirits,
-      or a cursed color turned back into plain ground.
-      When your ward saves another runner, you earn 5 points.</p>
-    <p class="hint">Any law can be repealed once it has stood for 90 seconds: 10 points for your own, 30 for anyone else's.</p>
+    <p class="hint">After 90 seconds any law can be repealed: 10 points for yours, 30 for someone else's.</p>
     <ol id="rules"></ol>
 
     <h2>Colonies</h2>

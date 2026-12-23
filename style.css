@@ -1,22 +1,30 @@
+/* the game's lettering (SIL Open Font License, see vendor/fonts) */
+@font-face { font-family: "Shippori Mincho"; src: url("vendor/fonts/shippori-mincho-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Shippori Mincho"; src: url("vendor/fonts/shippori-mincho-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Shippori Mincho"; src: url("vendor/fonts/shippori-mincho-latin-800-normal.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "Yuji Syuku"; src: url("vendor/fonts/yuji-syuku-latin-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Yuji Syuku"; src: url("vendor/fonts/yuji-syuku-ho.woff2") format("woff2"); unicode-range: U+6CD5; font-display: block; }
+
+/* ink, paper and a red seal, like the phone pages */
 :root {
-  --bg: #070407;
-  --panel: #120a0e;
-  --line: #2e1a20;
-  --text: #efe6da;
-  --muted: #9a8a8c;
-  --gold: #e9c27a;
-  --crimson: #c4182e;
-  --good: #3fbf7f;
-  --bad: #e0435a;
+  --bg: #0c0b0a;
+  --panel: #151311;
+  --line: #2c2723;
+  --text: #e9e1cf;
+  --muted: #8f8577;
+  --gold: #e9e1cf;
+  --crimson: #c63a24;
+  --good: #8fb573;
+  --bad: #e2583f;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: radial-gradient(ellipse at 50% -20%, #3a0810 0%, var(--bg) 55%) fixed;
+  background: var(--bg);
   color: var(--text);
-  font-family: ui-monospace, Consolas, "Courier New", monospace;
+  font-family: "Shippori Mincho", Georgia, serif;
 }
 
 header {
@@ -24,16 +32,16 @@ header {
 }
 header h1 {
   margin: 0;
-  letter-spacing: 0.45em;
-  color: var(--gold);
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 30px;
-  text-shadow: 0 0 18px rgba(196, 24, 46, 0.8);
+  color: var(--text);
+  font-family: "Yuji Syuku", "Shippori Mincho", serif;
+  font-weight: 400;
+  font-size: 44px;
+  line-height: 1;
 }
 .tagline {
   margin: 4px 0 0;
   color: var(--muted);
-  font-family: Georgia, serif;
+  font-family: "Shippori Mincho", Georgia, serif;
   font-style: italic;
 }
 
@@ -69,21 +77,29 @@ main {
   top: 0; left: 0; right: 0;
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   padding: 12px 16px;
+  font-family: "Shippori Mincho", Georgia, serif;
   font-size: 14px;
-  color: rgba(244, 241, 234, 0.92);
-  text-shadow: 0 1px 3px #000;
+  color: rgba(233, 225, 207, 0.92);
+  text-shadow: 0 1px 4px #000;
   pointer-events: none;
 }
+/* "Stage 4" in brush lettering, its name beside it */
+#hud-stage b { font-family: "Yuji Syuku", serif; font-weight: 400; font-size: 21px; margin-right: 8px; }
+#hud-stage i { color: rgba(233, 225, 207, 0.7); }
+#hud-stats { font-variant-numeric: tabular-nums; }
+#hud-stats span + span { margin-left: 14px; }
+#hud-stats .ward { color: #e7b9ac; }
 
 #banner {
   position: absolute;
   top: 20%;
   left: 0; right: 0;
   padding: 16px 10px 16px;
-  background: linear-gradient(90deg, transparent, rgba(60, 4, 12, 0.92) 18%, rgba(60, 4, 12, 0.92) 82%, transparent);
-  border-top: 1px solid rgba(233, 194, 122, 0.35);
-  border-bottom: 1px solid rgba(233, 194, 122, 0.35);
+  background: linear-gradient(90deg, transparent, rgba(12, 11, 10, 0.9) 18%, rgba(12, 11, 10, 0.9) 82%, transparent);
+  border-top: 1px solid rgba(198, 58, 36, 0.6);
+  border-bottom: 1px solid rgba(198, 58, 36, 0.6);
   text-align: center;
   opacity: 0;
   transform: scaleY(0.6);
@@ -106,14 +122,14 @@ main {
   padding: 1px 6px;
   border: 2px solid var(--crimson);
   border-radius: 3px;
-  color: #ff5a6a;
-  background: rgba(196, 24, 46, 0.18);
-  font-family: serif;
+  color: #e9e1cf;
+  background: rgba(198, 58, 36, 0.35);
+  font-family: "Yuji Syuku", serif;
   transform: rotate(-6deg);
 }
 #banner-text {
   margin-top: 6px;
-  font-family: Georgia, serif;
+  font-family: "Shippori Mincho", Georgia, serif;
   font-style: italic;
   font-size: 19px;
   color: #f6e9dc;
@@ -126,17 +142,17 @@ main {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse, rgba(60, 4, 12, 0.75), rgba(5, 2, 4, 0.9));
+  background: radial-gradient(ellipse, rgba(12, 11, 10, 0.55), rgba(12, 11, 10, 0.9));
   pointer-events: none;
 }
 #overlay.show { display: flex; }
 #overlay-title {
-  color: var(--gold);
-  font-family: Georgia, serif;
-  text-shadow: 0 0 20px rgba(255, 50, 40, 0.9);
-  font-size: 38px;
-  font-weight: bold;
-  letter-spacing: 0.1em;
+  color: var(--text);
+  font-family: "Yuji Syuku", "Shippori Mincho", serif;
+  text-shadow: 0 2px 12px #000;
+  font-size: 44px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
 }
 #overlay-sub { margin-top: 12px; font-size: 15px; }
 
@@ -170,9 +186,9 @@ aside {
   padding: 14px 16px;
 }
 aside h2 {
-  font-size: 15px;
-  margin: 6px 0 10px;
-  color: var(--gold);
+  margin: 8px 0 10px; padding-bottom: 4px; border-bottom: 1px solid var(--line);
+  font-family: "Yuji Syuku", "Shippori Mincho", serif; font-weight: 400; font-size: 21px;
+  color: var(--text);
 }
 .muted { color: var(--muted); font-weight: normal; }
 
@@ -197,7 +213,7 @@ aside h2 {
   to   { border-left-color: var(--line); background: rgba(255, 255, 255, 0.02); }
 }
 .rule-text {
-  font-family: Georgia, serif;
+  font-family: "Shippori Mincho", Georgia, serif;
   font-size: 14px;
 }
 #rulebook li.overruled .rule-text {
@@ -267,7 +283,7 @@ button:hover { filter: brightness(1.1); }
 #status.bad { color: var(--bad); }
 
 /* ---------------------------------------------------------------- crowd (Stage 3) */
-#hud-zone { font-weight: bold; }
+#hud-zone { font-style: italic; }
 
 #crowd-status { font-size: 12px; margin: 0 0 8px; }
 #crowd-status.good { color: var(--good); }
@@ -366,7 +382,7 @@ button:hover { filter: brightness(1.1); }
 .credit {
   margin: 8px 0 0;
   color: var(--muted);
-  font-family: Georgia, serif;
+  font-family: "Shippori Mincho", Georgia, serif;
   font-size: 12px;
   font-style: italic;
   opacity: 0.8;
@@ -426,7 +442,7 @@ button:hover { filter: brightness(1.1); }
   width: 38px; height: 38px; margin: 0; padding: 0;
   background: rgba(12, 11, 10, 0.68); color: #e9e1cf;
   border: 1px solid rgba(233, 225, 207, 0.35); border-radius: 2px;
-  font-size: 20px; line-height: 1; font-family: Georgia, serif;
+  font-size: 20px; line-height: 1; font-family: "Shippori Mincho", Georgia, serif;
   touch-action: manipulation;
 }
 #zoom button:active { background: rgba(198, 58, 36, 0.7); }
@@ -449,7 +465,7 @@ body[data-mode="host"] #zoom:hover { opacity: 1; }
   width: auto; margin: 0; padding: 7px 12px;
   background: rgba(12, 11, 10, 0.72); color: #e9e1cf;
   border: 1px solid rgba(233, 225, 207, 0.35); border-radius: 2px;
-  font-family: Georgia, serif; font-size: 13px; letter-spacing: 0.04em; cursor: pointer;
+  font-family: "Shippori Mincho", Georgia, serif; font-size: 13px; letter-spacing: 0.04em; cursor: pointer;
 }
 .fv-chip:hover { border-color: #e9c27a; }
 #fv-laws, #fv-exit, #fv-back { display: none; }
@@ -508,10 +524,9 @@ body:not(.fullview) .stick-zone { top: 40px; }
 }
 .solo-card {
   width: min(400px, 100%); padding: 24px 24px 20px;
-  background: #e9e1cf; color: #1b1714; font-family: Georgia, "Times New Roman", serif;
+  background: #e9e1cf; color: #1b1714; font-family: "Shippori Mincho", Georgia, serif;
   box-shadow: 0 30px 60px -28px rgba(0, 0, 0, 0.95);
 }
-.solo-kicker { margin: 0; font-size: 13px; color: #7a6f61; }
 .solo-title { margin: 2px 0 6px; font-size: 52px; font-weight: 400; line-height: 1; color: #1b1714; }
 .solo-lede { margin: 0 0 16px; font-size: 16px; }
 .solo-card label { display: block; font-size: 13px; color: #7a6f61; margin: 0 0 4px; }

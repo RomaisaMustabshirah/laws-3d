@@ -15,6 +15,8 @@ import { Crowd } from './crowd.js';
 import { Enemies } from './enemies.js';
 import { PlayerLink } from './player-link.js';
 import { TouchControls } from './touch.js';
+import { sound, toggleMute, isMuted, onMuteChange } from './sound.js';
+import { Ghosts } from './ghosts.js';
 
 const MODE = document.body.dataset.mode === 'player' ? 'player' : 'host';
 const HOST = MODE === 'host';
@@ -40,6 +42,7 @@ const hud = {
 };
 
 const world = new World(canvas);
+const ghosts = HOST ? null : new Ghosts(world.scene, COLONIES);   // other runners on your stage
 const enemies = new Enemies(world);
 const engine = new RuleEngine();
 
@@ -73,7 +76,8 @@ let wardToastAt = -10;
 // A ward turned a death away. threat: what it stopped, for the message.
 function wardHeld(threat) {
   if (state.clock - wardToastAt > 1.5) {
-    showToast(`The ward holds: ${threat}`);
+    showToast(`Warded from ${threat}`);
+    sound.ward();
     wardToastAt = state.clock;
   }
   const rule = engine.activeWard();
@@ -112,11 +116,11 @@ function addRule(raw, author = null, id = null, lockLeft = null) {
     // rules this new law just overruled
     result.overrules = [...after.keys()].filter((id) => !before.has(id) && after.get(id).by === result.rule.id);
     if (ui) ui.renderRules(engine.rules, after);
-    let title = result.overrules.length
+    const title = result.overrules.length
       ? `RULE ${result.rule.id} OVERRULES RULE ${result.overrules.join(' & ')}`
-      : `RULE ${result.rule.id} HAS BEEN ADDED`;
-    if (author) title += ` · BY ${author.name.toUpperCase()}`;
+      : author ? `${author.name.toUpperCase()} WRITES RULE ${result.rule.id}` : `RULE ${result.rule.id}`;
     showBanner(title, result.rule.text);
+    sound.law();
   }
   return result;
 }
@@ -129,7 +133,8 @@ function removeRule(id, how = '') {
   enemies.dismiss(rule);              // spirits this law summoned vanish with it
   if (ui) ui.renderRules(engine.rules, engine.overruled());
   const lifted = /left the Culling/.test(how);
-  showBanner(lifted ? `RULE ${id} IS LIFTED · ${how.toUpperCase()}` : `RULE ${id} HAS BEEN REPEALED${how ? ` · ${how.replace(/^repealed /, '').toUpperCase()}` : ''}`, rule.text);
+  showBanner(lifted ? `RULE ${id} LIFTED` : `RULE ${id} REPEALED`, rule.text);
+  sound.lifted();
   return { ok: true };
 }
 
@@ -146,7 +151,7 @@ function syncRulebook(rules, gone = []) {
   const leaving = engine.rules.filter((r) => !incoming.has(r.id) || incoming.get(r.id).text !== r.text);
   if (leaving.length > 1 && leaving.length === engine.rules.length && !rules.length) {   // the whole book was cleared
     clearAllRules();
-    showBanner('THE RULEBOOK IS EMPTY', 'Every law is forgotten.');
+    showBanner('EVERY LAW IS GONE', 'The world is innocent again.');
     return;
   }
   for (const r of leaving) {
@@ -175,7 +180,7 @@ const crowd = HOST ? new Crowd({
   onRulebook: (rules, gone) => syncRulebook(rules, gone),
   onNewGame: () => {
     clearAllRules();
-    showBanner('A NEW GAME BEGINS', 'Every law is forgotten.');
+    showBanner('A NEW GAME', 'The world is innocent again.');
   },
   onOffline: () => soloGate.show(),         // no server: a solo run (e.g. the website)
 }) : null;
@@ -193,6 +198,7 @@ const fullview = {
     bar.innerHTML = `
       <button id="fv-enter" class="fv-chip" title="Full screen (F)">⤢ Full screen</button>
       <button id="fv-laws" class="fv-chip">Laws</button>
+      <button id="fv-sound" class="fv-chip" title="Sound (M)"></button>
       <button id="fv-exit" class="fv-chip" title="Leave full screen (Esc)">⤡</button>`;
     view.appendChild(bar);
     const back = document.createElement('button');
@@ -200,6 +206,11 @@ const fullview = {
     back.textContent = 'Back to the run';
     document.querySelector('aside').prepend(back);
     document.getElementById('fv-enter').onclick = () => this.enter();
+    const sb = document.getElementById('fv-sound');
+    const sLabel = () => { sb.textContent = isMuted() ? '♪ off' : '♪ on'; };
+    sb.onclick = () => toggleMute();
+    onMuteChange(sLabel);
+    sLabel();
     document.getElementById('fv-exit').onclick = () => this.exit();
     document.getElementById('fv-laws').onclick = () => this.openLaws();
     back.onclick = () => this.closeLaws();
@@ -259,15 +270,13 @@ const soloGate = {
     el.id = 'solo-gate';
     el.innerHTML = `
       <div class="solo-card">
-        <p class="solo-kicker">Solo run</p>
         <h2 class="solo-title">Laws</h2>
-        <p class="solo-lede">Write the laws yourself, then try to survive them.</p>
+        <p class="solo-lede">Write the laws, then survive them.</p>
         <label for="solo-name">Your name</label>
         <input id="solo-name" maxlength="16" autocomplete="nickname" placeholder="your name" />
         <button id="solo-go" class="solo-go">Start running</button>
         <button id="solo-continue" class="solo-alt" hidden>Continue from Stage ${best}</button>
-        <p class="solo-note">No account needed: your name and deepest stage stay on this device.
-          Points, saved progress and playing with friends need a game server.</p>
+        <p class="solo-note">Solo. Your name and best stage stay on this device.</p>
       </div>`;
     document.body.appendChild(el);
     this.el = el;
@@ -283,7 +292,7 @@ const soloGate = {
       state.paused = false;
       if (stage > 1) loadStage(stage - 1);
       if (COARSE) fullview.enter();             // phones: straight into full screen (needs this tap)
-      showToast(`Good luck, ${n}. Write a law with the Arbiter${COARSE ? ' (Laws button)' : ''}.`);
+      showToast(`Good luck, ${n}.`);
     };
     el.querySelector('#solo-go').onclick = () => go(1);
     el.querySelector('#solo-continue').onclick = () => go(best);
@@ -300,12 +309,15 @@ const link = HOST ? null : new PlayerLink({
   onRace(board) {
     state.race = board;
   },
+  onGhosts(stage, list) {
+    if (ghosts && stage === state.stageIndex + 1) ghosts.set(list);
+  },
   onAward: (text) => showToast(text),
   onNewGame() {
     state.deaths = 0;
     state.runTime = 0;
     loadStage(0);
-    showBanner('A NEW GAME BEGINS', 'Every law is forgotten.');
+    showBanner('A NEW GAME', 'The world is innocent again.');
   },
   onFeed() {},
 });
@@ -363,6 +375,7 @@ function loadStage(index) {
   if (state.runner) state.runner.setLevel(state.level);
   else state.runner = new Runner(state.level);
   world.loadLevel(state.level);
+  if (ghosts) ghosts.clear();
   engine.newStage(index);              // wards: once per stage (restarting it or dying doesn't re-arm them)
   engine.resetLife();
   engine.startWards();
@@ -371,13 +384,16 @@ function loadStage(index) {
   state.phase = 'playing';
   cam.yaw = 0;
   cam.facing = Math.PI;
-  hud.stage.textContent = state.level.name;
+  const [num, title] = state.level.name.split(' — ');
+  hud.stage.replaceChildren(Object.assign(document.createElement('b'), { textContent: num }),
+                            Object.assign(document.createElement('i'), { textContent: title || '' }));
   hud.overlay.classList.remove('show');
   if (link) link.reportStage(index + 1);
 }
 
 function killRunner(reason, rule = null) {
   rewardDeath(rule);           // before respawning, while we still know where it fell
+  sound.death();
   state.deaths++;
   state.runner.respawn();
   engine.resetLife();
@@ -399,6 +415,7 @@ function typingInPanel(e) {
 window.addEventListener('keydown', (e) => {
   if (typingInPanel(e)) return;
   const k = e.key.toLowerCase();
+  if (k === 'm') { showToast(toggleMute() ? 'Sound off' : 'Sound on'); return; }
   if (!HOST && (k === 'p' || k === 'escape')) {
     if (pauser.drawerOpen) pauser.closeLaws();
     else pauser.toggle();
@@ -530,7 +547,7 @@ function showPoints(points) {
   document.getElementById('pts-num').textContent = points;
   document.getElementById('pts-word').textContent = points === 1 ? 'point' : 'points';
   document.getElementById('pause-points').textContent =
-    `You hold ${points} ${points === 1 ? 'point' : 'points'}. A law costs 20.`;
+    `${points} ${points === 1 ? 'point' : 'points'}`;
   if (shownPoints !== null && points !== shownPoints) {
     const diff = points - shownPoints;
     const delta = document.getElementById('pts-delta');
@@ -538,6 +555,7 @@ function showPoints(points) {
     chip.classList.remove('up', 'down');
     void chip.offsetWidth;                // restart the pop
     chip.classList.add(diff > 0 ? 'up' : 'down');
+    if (diff > 0) sound.coin(); else sound.spend();
     clearTimeout(showPoints.t);
     showPoints.t = setTimeout(() => { chip.classList.remove('up', 'down'); delta.textContent = ''; }, 2400);
   }
@@ -559,12 +577,12 @@ const pauser = {
         <b id="pts-num">0</b> <span id="pts-word">points</span><span id="pts-delta"></span>
       </div>
       <div id="pause" class="hidden">
-        <p class="pause-kicker">Paused</p>
-        <p class="pause-title">Your world is holding still.</p>
+        <p class="pause-title">Paused</p>
         <p id="pause-points" class="pause-points"></p>
         <button id="pause-resume" class="pause-main">Resume</button>
-        <button id="pause-laws" class="pause-alt">Write or repeal a law</button>
-        <p class="pause-keys">P or Esc to resume · L for laws</p>
+        <button id="pause-laws" class="pause-alt">Laws</button>
+        <button id="pause-sound" class="pause-alt"></button>
+        <p class="pause-keys">P or Esc resumes, L opens the laws, M mutes</p>
       </div>
       <div id="laws-drawer" class="hidden">
         <button id="laws-close" class="drawer-close">Back to the run</button>
@@ -577,6 +595,11 @@ const pauser = {
     document.getElementById('laws-chip').onclick = () => this.openLaws();
     document.getElementById('pause-resume').onclick = () => this.resume();
     document.getElementById('pause-laws').onclick = () => this.openLaws();
+    const soundBtn = document.getElementById('pause-sound');
+    const label = () => { soundBtn.textContent = isMuted() ? 'Sound: off' : 'Sound: on'; };
+    soundBtn.onclick = () => toggleMute();
+    onMuteChange(label);
+    label();
     document.getElementById('laws-close').onclick = () => this.closeLaws();
     window.addEventListener('message', (e) => {
       if (e.origin === location.origin && e.data && e.data.type === 'laws:close') this.closeLaws();
@@ -588,9 +611,11 @@ const pauser = {
     for (const k in keys) keys[k] = false;
     if (touch) touch.reset();
     if (!this.drawerOpen) document.getElementById('pause').classList.remove('hidden');
+    sound.hush(true);
   },
   resume() {
     state.paused = false;
+    sound.hush(false);
     document.getElementById('pause').classList.add('hidden');
   },
   toggle() {
@@ -620,10 +645,10 @@ function handleActions(actions) {
       wardHeld(`Rule ${a.rule.id} can't touch you`);
       continue;
     }
-    if (a.type === 'ward-up') showToast(`Rule ${a.rule.id}: warded for ${a.rule.for} seconds`);
+    if (a.type === 'ward-up') { showToast(`Rule ${a.rule.id}: warded for ${a.rule.for} s`); sound.ward(); }
     if (a.type === 'banish') {
       const n = enemies.banishAll();
-      if (n) showToast(`Rule ${a.rule.id} banishes ${n === 1 ? 'the spirit' : `${n} spirits`}`);
+      if (n) { showToast(`Rule ${a.rule.id} banishes ${n === 1 ? 'the spirit' : `${n} spirits`}`); sound.banish(); }
     }
     if (a.type === 'kill') {
       rewardLaw(a.rule, 'struck down');
@@ -635,6 +660,7 @@ function handleActions(actions) {
       const life = a.rule.for === 'permanent' ? null : a.rule.for;
       if (enemies.spawn(a.enemy, a.rule, state.level, state.runner, life)) {
         showToast(`A ${spiritTitle(a.enemy)} answers Rule ${a.rule.id}`);
+        sound.spirit();
       }
     }
     if (a.type === 'restart') {
@@ -664,7 +690,7 @@ function update(dt) {
     state.timeLeft = 0;
     state.phase = 'over';
     crowd.nextRound();
-    showOverlay('ROUND OVER', `${COARSE ? 'Tap' : 'Press Enter'} to try again under the same laws.`);
+    showOverlay('ROUND OVER', `${COARSE ? 'Tap' : 'Enter'} to go again`);
     return;
   }
 
@@ -675,7 +701,8 @@ function update(dt) {
 
   for (const ev of events) {
     world.onRunnerEvent(ev);     // squash, stretch
-    if (ev.type === 'jump') jumpBuffer = 0;
+    if (ev.type === 'jump') { jumpBuffer = 0; sound.jump(); }
+    if (ev.type === 'land') sound.land();
     if (ev.type === 'warded') wardHeld('the lava can\'t burn you');
     if (ev.type === 'die') {
       killRunner(null);
@@ -683,9 +710,10 @@ function update(dt) {
     }
     if (ev.type === 'exit') {
       state.phase = 'clear';
+      sound.clear();
       if (HOST) {
         crowd.nextRound();
-        showOverlay('STAGE CLEAR', `The laws remain. ${COARSE ? 'Tap' : 'Press Enter'} for the next stage.`);
+        showOverlay('STAGE CLEAR', `${COARSE ? 'Tap' : 'Enter'} for the next stage`);
         try {     // solo: remember the deepest stage on this device
           const best = Number(localStorage.getItem('laws-solo-best')) || 1;
           if (state.stageIndex + 2 > best) localStorage.setItem('laws-solo-best', String(state.stageIndex + 2));
@@ -706,7 +734,8 @@ function update(dt) {
     if (ev.type === 'banish') {
       state.runner.vel[1] = 9;                     // bounce off its head
       world.onRunnerEvent({ type: 'jump' });
-      showToast(`Banished a ${spiritTitle(ev.enemy.type)}!`);
+      showToast(`${spiritTitle(ev.enemy.type)} banished`);
+      sound.banish();
     }
     if (ev.type === 'kill' && state.mods.ward) {
       enemies.burn(ev);
@@ -761,18 +790,34 @@ function clock(sec) {
 }
 
 function wardHud() {
-  if (state.mods.ward) return `  ✦ warded ${Math.ceil(engine.wardLeft())}s`;
+  if (state.mods.ward) return `warded ${Math.ceil(engine.wardLeft())} s`;
   const waking = engine.wardWakingIn();
-  return waking > 0 ? `  ✦ ward in ${Math.ceil(waking)}` : '';
+  return waking > 0 ? `ward in ${Math.ceil(waking)}` : '';
+}
+
+const ordinal = (n) => n + ({ 1: 'st', 2: 'nd', 3: 'rd' }[(n % 100 > 10 && n % 100 < 14) ? 0 : n % 10] || 'th');
+const deathsText = () => `${state.deaths} ${state.deaths === 1 ? 'death' : 'deaths'}`;
+let lastStats = '';
+function setStats(parts) {
+  const list = parts.filter(Boolean);
+  const key = list.join('|');
+  if (key === lastStats) return;            // the HUD is redrawn every frame: only touch the page when it changes
+  lastStats = key;
+  hud.stats.replaceChildren(...list.map((t) => {
+    const span = document.createElement('span');
+    span.textContent = t;
+    if (/^ward/.test(t)) span.className = 'ward';
+    return span;
+  }));
 }
 
 function updateHUD() {
   const zone = currentZone();
   if (HOST) {
-    hud.stats.textContent = `⏱ ${Math.ceil(state.timeLeft)}s   ✝ ${state.deaths}   📜 ${engine.rules.length}`;
+    setStats([`${Math.ceil(state.timeLeft)} s left`, deathsText(), `${engine.rules.length} ${engine.rules.length === 1 ? 'law' : 'laws'}`]);
   } else {
-    const rank = state.me && state.me.rank ? `#${state.me.rank}  ` : '';
-    hud.stats.textContent = `${rank}✝ ${state.deaths}  ⏱ ${clock(state.runTime)}${wardHud()}`;
+    const rank = state.me && state.me.rank ? ordinal(state.me.rank) : null;
+    setStats([rank, deathsText(), clock(state.runTime), wardHud()]);
   }
   hud.zone.textContent = zone ? `${zone.name} territory` : '';
   hud.zone.style.color = zone ? zone.color : '';
@@ -850,6 +895,15 @@ function frame(now) {
     wardShell.material.opacity = 0.12 + 0.06 * Math.sin(now / 160);
   }
   world.update(step, state.runner, state.mods);
+  if (ghosts) {
+    ghosts.update(dt);
+    // tell the others where you are, about 2.5 times a second
+    frame.posT = (frame.posT || 0) + dt;
+    if (link && state.phase === 'playing' && !state.paused && frame.posT > 0.4) {
+      frame.posT = 0;
+      link.reportPos(state.stageIndex + 1, state.runner.pos, state.runner.heading);
+    }
+  }
   updateCamera(dt);
   updateHUD();
   world.render();

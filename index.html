@@ -14,8 +14,8 @@
 </head>
 <body>
   <header>
-    <h1>LAWS</h1>
-    <p class="tagline">A world governed by rules its player did not write.</p>
+    <h1>Laws</h1>
+    <p class="tagline">Whoever enters is bound by what the others write.</p>
   </header>
 
   <main>
@@ -45,20 +45,20 @@
           <div id="big-qr-title">Scan to write the laws</div>
           <div id="big-qr-code"></div>
           <div id="big-qr-url"></div>
-          <div class="muted">Same Wi-Fi · press J to hide</div>
+          <div class="muted">Press J to hide</div>
         </div>
       </div>
-      <p class="credit">Inspired by the Culling Game of <em>Jujutsu Kaisen</em> by Gege Akutami · an unofficial fan-inspired project</p>
+      <p class="credit">After the Culling Game in <em>Jujutsu Kaisen</em> by Gege Akutami. An unofficial fan project.</p>
       <p class="controls">
-        W / S forward · back · A / D turn · Space jump · the camera follows you · Scroll zoom · R restart · Enter continue · J join code · Q quality
+        W/S run, A/D turn, Space jump, scroll to zoom, R restart, Enter next stage, J join code, M sound
       </p>
     </section>
 
     <aside>
-      <h2>🏆 Leaderboard <span class="muted">(points)</span></h2>
+      <h2>Leaderboard</h2>
       <div id="race-board"></div>
 
-      <h2>👥 Crowd</h2>
+      <h2>Players</h2>
       <p id="crowd-status" class="bad">Connecting…</p>
       <div id="crowd-join">
         <div id="qr"></div>
@@ -72,11 +72,11 @@
       <ul id="crowd-feed"></ul>
       <button id="new-game" class="secondary small-btn">New game (reset points)</button>
 
-      <h2>📜 Rulebook</h2>
+      <h2>Rulebook</h2>
       <p id="rulebook-empty" class="muted">No laws yet. The world is innocent.</p>
       <ol id="rulebook"></ol>
 
-      <h2>⚖️ Arbiter <span class="muted">(write a law yourself)</span></h2>
+      <h2>Write a law</h2>
       <label for="arb-words">In your own words</label>
       <input id="arb-words" maxlength="100" placeholder="e.g. Every 10 seconds, red turns to lava for 5 seconds." />
       <p id="arb-read" class="muted arb-read"></p>

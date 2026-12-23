@@ -58,7 +58,7 @@ async function join() {
   const name = $('name').value.trim();
   const code = $('code').value.trim();
   if (!name) { $('name').focus(); return gateStatus('Type a name first.'); }
-  if (!code) { $('code').focus(); return gateStatus('Type your secret code too. New here? Choose one, at least 4 letters or numbers.'); }
+  if (!code) { $('code').focus(); return gateStatus('Your secret code too.'); }
   $('join-btn').disabled = true;
   try {
     const res = await fetch('/api/join', {
@@ -68,13 +68,13 @@ async function join() {
     if (!res.ok) {
       gateStatus(data.error || `Error ${res.status}`);
       if (data.field === 'code') { $('code').value = ''; $('code').focus(); }
+      if (data.field === 'name') { $('name').select(); $('name').focus(); }
       return;
     }
     $('code').value = '';
     savePid(data.player.pid);
     enter(data);
-    if (data.returning) toast(`Welcome back, ${data.player.name}. ${data.player.points} points, deepest stage ${Math.max(1, data.player.best)}.`);
-    else toast(`Welcome, ${data.player.name}. Remember your secret code: you'll need it on another phone.`);
+    toast(data.returning ? `Welcome back, ${data.player.name}.` : `Welcome, ${data.player.name}. Don't forget your code.`);
   } catch (e) {
     gateStatus("Can't reach the game. Check your connection and try again.");
   } finally {
@@ -118,7 +118,7 @@ function listen() {
     if (msg.type === 'scores') renderColonies(msg.colonies);
     if (msg.type === 'rulebook') renderRules(msg.rules);
     if (msg.type === 'feed') addFeed(msg.item);
-    if (msg.type === 'award') toast(`+${msg.amount} — ${msg.reason}`);
+    if (msg.type === 'award') toast(`${msg.reason}  +${msg.amount}`);
     if (msg.type === 'verdict') onVerdict(msg);
     if (msg.type === 'repeal_result') {
       const s = $('propose-status');
@@ -138,7 +138,7 @@ function onVerdict(v) {
   } else {
     s.textContent = 'REJECTED: ' + (v.errors || []).join(' ');
     s.className = 'status bad';
-    notice('Your law was refused: ' + (v.errors || []).join(' '));
+    notice((v.errors || []).join(' ') || 'The Arbiter refused it.');
   }
 }
 
@@ -154,7 +154,7 @@ function renderMe() {
   const short = me.points < info.cost;
   $('propose-btn').disabled = !!me.pending;
   $('propose-btn').classList.toggle('short', short);
-  $('propose-btn').textContent = me.pending ? 'The Arbiter is judging…' : 'Submit to the Arbiter';
+  $('propose-btn').textContent = me.pending ? 'The Arbiter is judging…' : 'Send to the Arbiter';
   $('propose-need').textContent = short ? needText() : '';
   $('propose-need').classList.toggle('hidden', !short);
 }
@@ -199,11 +199,10 @@ function renderRules(rules) {
       // locked, or too dear: say so on screen instead of doing nothing
       const left = Math.max(0, Math.ceil((Number(x.dataset.unlock) - Date.now()) / 1000));
       if (left > 0) {
-        return refuse(`Rule ${r.id} can't be repealed yet: a new law stands for 90 seconds first. ${clock(left)} to go.`, li);
+        return refuse(`Rule ${r.id} is locked for another ${clock(left)}.`, li);
       }
       if (me.points < r.repealCost) {
-        return refuse(`Not enough points to repeal Rule ${r.id}. It costs ${r.repealCost}${r.mine ? ' (it\'s your own law)' : ''}; you have ${me.points}. ` +
-          'Clear stages to earn more.', li);
+        return refuse(`Repealing Rule ${r.id} costs ${r.repealCost}. You have ${me.points}.`, li);
       }
       if (confirm(`Repeal Rule ${r.id} for ${r.repealCost} points?`)) repeal(r.id, li);
     });
@@ -237,7 +236,7 @@ async function repeal(id, li) {
 }
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-const needText = () => `A law costs ${info.cost} points and you have ${me.points}. Clear stages to earn more.`;
+const needText = () => `A law costs ${info.cost}. You have ${me.points}.`;
 
 // a message that can't be missed: pinned to the bottom of the screen for a few seconds
 let noticeTimer = null;
@@ -455,7 +454,7 @@ async function propose() {
   const s = $('propose-status');
   if (me.points < info.cost) {
     s.textContent = '';                   // the line under the button already says it
-    return notice('Not enough points to write a law. ' + needText());
+    return notice('Not enough points. ' + needText());
   }
   const rule = currentRule();
   if (!rule) {

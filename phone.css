@@ -40,8 +40,9 @@ h1 { margin: 0; font-weight: 400; }
 h2 {
   display: flex; align-items: baseline; gap: 8px;
   margin: 30px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line);
-  font-size: 11px; font-weight: 400; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted);
+  font-family: "Yuji Syuku", "Shippori Mincho", serif; font-size: 21px; font-weight: 400; color: var(--text);
 }
+h2 small { font-family: "Shippori Mincho", serif; font-size: 13px; color: var(--muted); }
 h2 small { letter-spacing: 0.05em; text-transform: none; font-size: 12px; margin-left: auto; }
 
 label { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 4px; }
@@ -207,9 +208,6 @@ summary { cursor: pointer; color: var(--muted); font-size: 13px; letter-spacing:
 body:has(.gate:not(.hidden)) { background: var(--ink); }
 
 .gate-head { position: relative; padding-right: 92px; margin-bottom: 26px; }
-.gate-kicker {
-  margin: 0; font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--paper-faint);
-}
 .gate-title {
   margin: 2px 0 6px; padding: 0; text-shadow: none; letter-spacing: 0;
   font-family: "Yuji Syuku", "Shippori Mincho", serif; font-weight: 400;
@@ -244,8 +242,7 @@ body:has(.gate:not(.hidden)) { background: var(--ink); }
   padding-bottom: 26px;
 }
 .sheet-label {
-  margin: 0 0 12px; padding-bottom: 8px; border-bottom: 1px solid #c9bea8;
-  font-size: 11px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--paper-faint);
+  margin: 0 0 4px; font-size: 15px; font-style: italic; color: var(--paper-faint);
 }
 
 .clauses { list-style: none; counter-reset: clause; margin: 0; padding: 0; }

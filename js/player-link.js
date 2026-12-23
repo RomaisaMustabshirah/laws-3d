@@ -32,9 +32,10 @@ export class PlayerLink {
       if (msg.type === 'you') { this.me = msg.player; this.h.onMe(this.me); }
       if (msg.type === 'rulebook') this.h.onRulebook(msg.rules, msg.gone || []);
       if (msg.type === 'race') this.h.onRace(msg.board);
-      if (msg.type === 'award') this.h.onAward(`+${msg.amount} — ${msg.reason}`);
+      if (msg.type === 'award') this.h.onAward(`${msg.reason}  +${msg.amount}`);
       if (msg.type === 'newgame') this.h.onNewGame();
       if (msg.type === 'feed') this.h.onFeed(msg.item);
+      if (msg.type === 'ghosts' && this.h.onGhosts) this.h.onGhosts(msg.stage, msg.list);
     });
   }
 
@@ -44,6 +45,12 @@ export class PlayerLink {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pid: this.pid, ...body }),
     }).then((r) => r.json()).catch(() => null);
+  }
+
+  // where this runner is, for the ghosts on other screens (a few times a second)
+  reportPos(stage, pos, heading) {
+    const r = (v) => Math.round(v * 100) / 100;
+    return this.post('/api/run/pos', { stage, x: r(pos[0]), y: r(pos[1]), z: r(pos[2]), h: r(heading) });
   }
 
   reportStage(stage) {
