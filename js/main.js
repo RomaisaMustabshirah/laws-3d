@@ -259,7 +259,7 @@ const fullview = {
 
 // ---------------------------------------------------------------- no server: Laws is only played live
 // Opened without a game server (the website, or a laptop that hasn't started one): no game, just the way in.
-const LIVE_GAME = 'https://laws-x3nm.onrender.com';
+const LIVE_GAME = 'https://playlaws.onrender.com';
 const liveOnly = {
   show() {
     if (!HOST || document.getElementById('live-only')) return;

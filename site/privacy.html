@@ -57,7 +57,7 @@
     // the same page is on the website, which can't reach the game: send people to the game's copy
     if (location.hostname.endsWith('github.io')) {
       document.getElementById('del').outerHTML =
-        '<p><a href="https://laws-x3nm.onrender.com/privacy">Delete your name on the game\'s own page</a>.</p>';
+        '<p><a href="https://playlaws.onrender.com/privacy">Delete your name on the game\'s own page</a>.</p>';
     }
     document.getElementById('del')?.addEventListener('submit', async (e) => {
       e.preventDefault();

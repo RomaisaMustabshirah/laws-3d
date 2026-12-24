@@ -939,9 +939,19 @@ const routes = {
 };
 
 // ---------------------------------------------------------------- the server
+// set on an old copy of the server after the game moves: every visit is sent to the new address
+const MOVED_TO = (process.env.LAWS_MOVED_TO || '').replace(/\/$/, '');
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
+  if (MOVED_TO) {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      res.writeHead(301, { Location: MOVED_TO + req.url, 'Content-Length': 0 });
+      return res.end();
+    }
+    return json(res, { error: `Laws has moved to ${MOVED_TO}` }, 410);
+  }
   try {
     if (req.method === 'GET' || req.method === 'HEAD') {
       const head = req.method === 'HEAD';

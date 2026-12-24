@@ -7,7 +7,7 @@ lava, gravity doubles, a wraith starts hunting the runners. You're bound by your
 It started from [Crowdcast](https://github.com/jhanliufu-personal/Crowdcast) and the Culling Game in
 *Jujutsu Kaisen*.
 
-Laws is only played live, everyone in the same world. Join at https://laws-x3nm.onrender.com/join
+Laws is only played live, everyone in the same world. Join at https://playlaws.onrender.com/join
 More about it: https://romaisamustabshirah.github.io/laws-3d/
 
 ## How a game goes
@@ -125,6 +125,9 @@ needs two environment variables:
 - `LAWS_HOST_KEY`: a password for the big screen, opened at `https://<address>/?host=<password>`
 - `DATABASE_URL`: a Postgres connection string. I use Neon's free plan (region AWS US West 2, next to
   Render). Without it, Render forgets everyone's progress whenever the server sleeps.
+
+If the game ever moves to a new address, set `LAWS_MOVED_TO=https://<new address>` on the old service and
+remove its `DATABASE_URL`: every old link then redirects to the new one.
 
 The server creates its own tables. Free servers sleep after 15 minutes with nobody on, and the first person
 to open the link waits up to a minute while it wakes.
