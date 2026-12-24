@@ -15,6 +15,8 @@
   <meta property="og:image:height" content="630" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="/site/favicon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/site/icons/apple-touch-icon.png" />
   <link rel="stylesheet" href="phone.css" />
 </head>
 <body>
@@ -60,7 +62,7 @@
       <p id="join-status" class="status"></p>
     </div>
 
-    <p class="gate-credit">Inspired by the Culling Game, Jujutsu Kaisen. Unofficial fan project.</p>
+    <p class="gate-credit">Inspired by the Culling Game, Jujutsu Kaisen. Unofficial fan project. <a href="/privacy">Privacy</a></p>
   </section>
 
   <!-- ---------------- player screen ---------------- -->
@@ -227,5 +229,8 @@
 
   <script type="module" src="js/phone.js"></script>
   <div id="notice" class="notice hidden" role="alert"></div>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  </script>
 </body>
 </html>

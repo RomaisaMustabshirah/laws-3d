@@ -36,6 +36,11 @@ export class PlayerLink {
       if (msg.type === 'newgame') this.h.onNewGame();
       if (msg.type === 'feed') this.h.onFeed(msg.item);
       if (msg.type === 'ghosts' && this.h.onGhosts) this.h.onGhosts(msg.stage, msg.list);
+      if (msg.type === 'deleted') {                  // this name was deleted: back to the start
+        try { localStorage.removeItem('laws-pid'); } catch (e) { /* private mode */ }
+        location.href = '/join';
+        return;
+      }
       if (msg.type === 'room') location.reload();     // moved into another game: start the run again in it
     });
   }

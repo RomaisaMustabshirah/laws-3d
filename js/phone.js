@@ -129,6 +129,11 @@ function listen() {
       s.className = msg.ok ? 'status good' : 'status bad';
     }
     if (msg.type === 'race') renderRace(msg.board);
+    if (msg.type === 'deleted') {      // this name was deleted (from the privacy page): start fresh
+      forgetPid();
+      location.replace('/join');
+      return;
+    }
     if (msg.type === 'room') {
       // moved to another game (or it ended): start this page again in the right one
       if (msg.ended) remember('laws-room-ended', '1');

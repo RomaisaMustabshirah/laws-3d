@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#0e0c0a" />
+  <title>Laws: privacy</title>
+  <link rel="icon" href="/site/favicon.svg" type="image/svg+xml" />
+  <style>
+    @font-face { font-family: "Shippori Mincho"; src: url("/site/fonts/shippori-mincho-latin-400-normal.woff2") format("woff2"); }
+    html { background: #0e0c0a; color: #e9e1cf; }
+    body { font: 17px/1.65 "Shippori Mincho", Georgia, serif; max-width: 38em; margin: 0 auto; padding: 40px 22px 80px; }
+    h1 { font-weight: 400; font-size: 32px; margin: 0 0 4px; }
+    h2 { font-weight: 400; font-size: 21px; margin: 34px 0 6px; color: #f1e7d0; }
+    p, li { color: #cdbf9f; }
+    a { color: #ffb020; }
+    .date { color: #8a7b66; font-size: 15px; margin: 0; }
+    form { display: grid; gap: 10px; margin-top: 14px; max-width: 22em; }
+    input { font: inherit; padding: 10px 12px; background: #1a1612; color: #e9e1cf; border: 1px solid #4a3f33; border-radius: 4px; }
+    button { font: inherit; padding: 10px 14px; background: #c63a24; color: #f1e7d0; border: 0; border-radius: 4px; cursor: pointer; }
+    #result { min-height: 1.5em; margin: 6px 0 0; }
+  </style>
+</head>
+<body>
+  <h1>Privacy</h1>
+  <p class="date">Laws, the browser game and its Android app. Last updated 24 December 2026.</p>
+
+  <h2>What the game keeps</h2>
+  <ul>
+    <li>The name you pick. Other players see it on the leaderboard, on laws you write and above your runner.</li>
+    <li>Your secret code, stored only as a salted hash. Nobody can read it back, including me.</li>
+    <li>Your progress: points, stages, deaths and the laws you write.</li>
+    <li>While you run, your position is sent to other players on the same stage so they can see you. It isn't saved.</li>
+  </ul>
+  <p>There's no email, no phone number, no location, no contacts, no ads and no tracking. Your phone or browser remembers which name is yours, your zoom level and whether sound is on, and that stays on your device.</p>
+
+  <h2>Where it's kept</h2>
+  <p>The game runs on <a href="https://render.com">Render</a> and saves progress in a <a href="https://neon.tech">Neon</a> Postgres database. Like any web server, they may keep short-lived logs with IP addresses. Nothing is sold or shared with anyone else.</p>
+
+  <h2>Delete your name</h2>
+  <p>This removes your name, code and progress for good, and lifts any laws you wrote. Type the name and code you play with.</p>
+  <form id="del">
+    <input id="name" placeholder="your name" autocomplete="username" required />
+    <input id="code" placeholder="secret code" autocomplete="current-password" required />
+    <button type="submit">Delete my name</button>
+  </form>
+  <p id="result"></p>
+  <p>Forgot your code? Open an issue on <a href="https://github.com/RomaisaMustabshirah/laws-3d/issues">GitHub</a> with your name and I'll delete it by hand.</p>
+
+  <h2>Children</h2>
+  <p>Laws isn't made for children under 13 and doesn't knowingly collect anything from them.</p>
+
+  <h2>Questions</h2>
+  <p>Open an issue on <a href="https://github.com/RomaisaMustabshirah/laws-3d/issues">GitHub</a>.</p>
+
+  <script>
+    // the same page is on the website, which can't reach the game: send people to the game's copy
+    if (location.hostname.endsWith('github.io')) {
+      document.getElementById('del').outerHTML =
+        '<p><a href="https://laws-x3nm.onrender.com/privacy">Delete your name on the game\'s own page</a>.</p>';
+    }
+    document.getElementById('del')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const out = document.getElementById('result');
+      const name = document.getElementById('name').value;
+      if (!confirm(`Delete ${name} for good? This can't be undone.`)) return;
+      out.textContent = 'Deleting…';
+      try {
+        const res = await fetch('/api/account/delete', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, code: document.getElementById('code').value }),
+        });
+        const data = await res.json();
+        out.textContent = data.ok ? `${name} is deleted.` : (data.error || 'That did not work.');
+        if (data.ok) { try { localStorage.removeItem('laws-pid'); } catch (err) { /* private mode */ } }
+      } catch (err) {
+        out.textContent = "Couldn't reach the game. Try again in a minute.";
+      }
+    });
+  </script>
+</body>
+</html>

@@ -299,6 +299,7 @@ body:has(.gate:not(.hidden)) { background: var(--ink); }
 .ledger dd { text-align: right; font-weight: 700; }
 
 .gate-credit { margin: 26px 0 0; font-size: 11px; color: #6c6357; }
+.gate-credit a { color: inherit; }
 
 /* ---------------------------------------------------------------- laptops and wide screens */
 @media (min-width: 860px) {

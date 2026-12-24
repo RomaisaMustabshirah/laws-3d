@@ -462,11 +462,23 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
+  '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
 };
 // files the game needs; nothing else is served (not saves/, .git, server code)
 const PUBLIC = [/^\/index\.html$/, /^\/join\.html$/, /^\/play\.html$/, /^\/[a-z]+\.css$/, /^\/js\/[\w-]+\.js$/,
-                /^\/vendor\//, /^\/site\//];
+                /^\/vendor\//, /^\/site\//, /^\/manifest\.webmanifest$/, /^\/sw\.js$/];
+
+// The Android app (a Trusted Web Activity) proves it belongs to this site through this file.
+// Set LAWS_ANDROID_PACKAGE and LAWS_ANDROID_SHA256 (comma-separated fingerprints) on the host.
+function assetLinks() {
+  const pkg = process.env.LAWS_ANDROID_PACKAGE || '';
+  const prints = (process.env.LAWS_ANDROID_SHA256 || '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (!pkg || !prints.length) return [];
+  return [{
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: { namespace: 'android_app', package_name: pkg, sha256_cert_fingerprints: prints },
+  }];
+}
 
 function json(res, obj, status = 200) {
   const body = JSON.stringify(obj);
@@ -581,6 +593,14 @@ function poll(req, res, query) {
 // ---------------------------------------------------------------- actions (POST)
 // a name that's taken: only its code lets you in, and guessing is slowed down
 function comeBack(p, code) {
+  const wrong = checkCode(p, code);
+  if (wrong) return wrong;
+  console.log(`  ↺ ${p.name} returned`);
+  return [200, { returning: true, ...gameState(p) }];
+}
+
+// null when the code is right; otherwise the answer to send back
+function checkCode(p, code) {
   const key = nameKey(p.name);
   const t = tries.get(key);
   if (t && t.until > now()) {
@@ -600,8 +620,7 @@ function comeBack(p, code) {
       : `Wrong code. ${p.name} is locked for 5 min.` }];
   }
   tries.delete(key);
-  console.log(`  ↺ ${p.name} returned`);
-  return [200, { returning: true, ...gameState(p) }];
+  return null;
 }
 
 // move a player into a game (null = the public one); their open pages reload into it
@@ -659,6 +678,32 @@ const routes = {
     const p = players.get(answer[1].player.pid);
     const problem = enterRoom(p, body.room);
     return [200, { ...answer[1], ...gameState(p), roomProblem: problem }];
+  },
+
+  // delete a name for good: its progress goes and its laws are lifted everywhere
+  '/api/account/delete'(body) {
+    const name = cleanName(body.name);
+    const p = name && findByName(name);
+    if (!p) return [404, { field: 'name', error: 'There is no runner with that name.' }];
+    const wrong = checkCode(p, cleanCode(body.code));
+    if (wrong) return wrong;
+    for (const g of [...games.values()]) {
+      const theirs = g.engine.rules.filter((r) => r.author && r.author.pid === p.pid);
+      for (const r of theirs) forgetLaw(g, r, `${p.name} deleted their name`);
+      if (theirs.length) {
+        addFeed(g, `${p.name} is gone. Rule${theirs.length > 1 ? 's' : ''} ${theirs.map((r) => r.id).join(', ')} lifted`, p.colony);
+        sendRulebook(g);
+      }
+      g.away.delete(p.pid);
+      g.stats?.delete?.(p.pid);
+      g.raceDirty = true;
+    }
+    send({ type: 'deleted' }, { pid: p.pid });
+    players.delete(p.pid);
+    lastSeen.delete(p.pid);
+    tries.delete(nameKey(p.name));
+    console.log(`  ✕ ${p.name} deleted their name`);
+    return [200, { ok: true }];
   },
 
   // older pages called this to come back; it works the same as entering with a taken name
@@ -905,6 +950,8 @@ const server = http.createServer(async (req, res) => {
         return serveFile(res, '/index.html', head);
       }
       if (p === '/join' || p === '/join/') return serveFile(res, '/join.html', head);
+      if (p === '/privacy' || p === '/privacy/') return serveFile(res, '/site/privacy.html', head);
+      if (p === '/.well-known/assetlinks.json') return json(res, assetLinks());
       if (p === '/play' || p === '/play/') return serveFile(res, '/play.html', head);
       if (p === '/api/info') {
         return json(res, { joinUrl: `${joinBase()}/join`, online: !!publicUrl, cost: PROPOSE_COST,

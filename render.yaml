@@ -14,3 +14,7 @@ services:
       # where progress is kept: the database's connection string (from Neon), added in the
       # service's Environment tab. Without it, progress is lost whenever the server sleeps.
       # - key: DATABASE_URL
+      # the Android app: its package name and signing key fingerprint(s), from Play Console
+      # (App integrity → App signing). Served at /.well-known/assetlinks.json.
+      # - key: LAWS_ANDROID_PACKAGE
+      # - key: LAWS_ANDROID_SHA256

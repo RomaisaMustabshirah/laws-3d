@@ -133,6 +133,21 @@ The website (`site/`) is published to GitHub Pages by `.github/workflows/pages.y
 page: the game itself is played on the server. Opened anywhere without a server, the game points to the live
 one instead.
 
+## The Android app
+
+The app is the live game in a Trusted Web Activity: a thin Android shell that opens the site full screen,
+with no browser bar. The site is installable on its own too (`manifest.webmanifest`, `sw.js`), so on any
+phone "Add to Home Screen" works.
+
+To let the app open without a browser bar, the site has to vouch for it. Two more variables on Render do that,
+served at `/.well-known/assetlinks.json`:
+
+- `LAWS_ANDROID_PACKAGE`: the app's package name
+- `LAWS_ANDROID_SHA256`: the signing key's SHA-256 fingerprint from Play Console (App integrity → App
+  signing). Several can be listed, separated by commas.
+
+Players can delete their name and progress at `/privacy`.
+
 ## Writing laws as data
 
 Under the plain words, every law is a small piece of data:
@@ -163,7 +178,8 @@ filter.js       the word filter
 index.html      the big screen
 join.html       entering, and the laws page
 play.html       your run
-site/           the website
+manifest.webmanifest, sw.js   what makes it installable as an app
+site/           the website, the privacy page and the app icons
 js/
   main.js       game loop, camera, HUD, pause
   world.js      the 3D scene
