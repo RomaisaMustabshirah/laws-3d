@@ -300,8 +300,27 @@ body:has(.gate:not(.hidden)) { background: var(--ink); }
 
 .gate-credit { margin: 26px 0 0; font-size: 11px; color: #6c6357; }
 .gate-credit a { color: inherit; }
-.gate-ios { margin: 20px 0 0; font-size: 13px; line-height: 1.5; color: #a89a82; }
-.gate-ios b { color: #e9e1cf; font-weight: 400; }
+/* "Get the app" under the card, and the sheet it opens */
+.get-app {
+  display: block; margin: 22px 0 0; padding: 10px 0; width: auto;
+  background: none; border: 0; border-bottom: 1px solid #6b5a48; border-radius: 0;
+  color: var(--paper); font-family: "Shippori Mincho", serif; font-size: 15px; letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.get-app[hidden] { display: none; }
+.get-app:hover, .get-app:focus-visible { border-bottom-color: var(--vermilion); outline: none; }
+.app-sheet {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(8, 6, 5, 0.72);
+  padding: 16px;
+}
+.app-sheet[hidden], .app-sheet [hidden] { display: none; }
+.app-card { width: 100%; max-width: 440px; margin: 0 0 env(safe-area-inset-bottom); }
+.app-lead { margin: 0 0 18px; font-size: 14px; line-height: 1.5; color: var(--paper-ink); }
+.app-card .clauses b { font-weight: 800; }
+.app-done { margin: 0 0 6px; font-size: 15px; color: var(--paper-ink); }
+@media (min-width: 700px) { .app-sheet { align-items: center; } }
 
 /* ---------------------------------------------------------------- laptops and wide screens */
 @media (min-width: 860px) {
@@ -320,7 +339,7 @@ body:has(.gate:not(.hidden)) { background: var(--ink); }
   .hanko { position: static; order: 3; margin-top: 34px; width: 96px; height: 96px; font-size: 68px; }
   .gate .sheet { grid-column: 2; grid-row: 1; margin: 0; align-self: center; }
   .gate-credit { grid-column: 1 / -1; margin-top: 40px; }
-  .gate-ios { grid-column: 1 / -1; }
+  .get-app { grid-column: 1 / -1; justify-self: start; }
 
   .screen { max-width: 640px; padding-top: 40px; }
 }
@@ -366,7 +385,7 @@ textarea::placeholder { color: #6c6357; font-family: "Shippori Mincho", serif; f
   .clauses li { margin-bottom: 10px; }
   .vows, .clause-text { font-size: 13px; }
   .gate-credit { grid-column: 1 / -1; margin-top: 12px; }
-  .gate-ios { grid-column: 1 / -1; margin-top: 8px; }
+  .get-app { grid-column: 1 / -1; justify-self: start; margin-top: 8px; }
 }
 
 /* ---------------------------------------------------------------- private games */

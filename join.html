@@ -65,9 +65,35 @@
       <p id="join-status" class="status"></p>
     </div>
 
-    <p class="gate-ios" id="ios-install" hidden>On iPhone: tap Share, then <b>Add to Home Screen</b>, and Laws opens like an app.</p>
+    <button id="get-app" class="get-app" hidden>Get the app</button>
     <p class="gate-credit">Inspired by the Culling Game, Jujutsu Kaisen. Unofficial fan project. <a href="/privacy">Privacy</a></p>
   </section>
+
+  <!-- ---------------- installing Laws as an app ---------------- -->
+  <div id="app-sheet" class="app-sheet" hidden>
+    <div class="sheet app-card" role="dialog" aria-modal="true" aria-labelledby="app-title">
+      <p id="app-title" class="sheet-label">Laws on your home screen</p>
+      <p class="app-lead">It opens full screen with its own icon, like any app. Same game, same players.</p>
+      <div data-for="prompt">
+        <button id="app-install" class="stamp">Install</button>
+      </div>
+      <ol class="clauses" data-for="ios">
+        <li><span class="clause-text">Tap <b>Share</b>, the square with an arrow. In Safari it's at the bottom of the screen.</span></li>
+        <li><span class="clause-text">Scroll down and tap <b>Add to Home Screen</b>.</span></li>
+        <li><span class="clause-text">Tap <b>Add</b>. Laws is now on your home screen.</span></li>
+      </ol>
+      <ol class="clauses" data-for="android">
+        <li><span class="clause-text">Tap <b>⋮</b> at the top right of Chrome.</span></li>
+        <li><span class="clause-text">Tap <b>Install app</b> or <b>Add to Home screen</b>.</span></li>
+      </ol>
+      <ol class="clauses" data-for="desktop">
+        <li><span class="clause-text">Open this page in <b>Chrome</b> or <b>Edge</b>.</span></li>
+        <li><span class="clause-text">Click the install icon at the right end of the address bar.</span></li>
+      </ol>
+      <p class="app-done" data-for="done">Installed. Open Laws from your home screen or app list.</p>
+      <button id="app-close" class="textlink">Close</button>
+    </div>
+  </div>
 
   <!-- ---------------- player screen ---------------- -->
   <section id="screen-play" class="screen hidden">
@@ -235,10 +261,44 @@
   <div id="notice" class="notice hidden" role="alert"></div>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-    // iPhone and iPad in Safari, not yet on the home screen: say how to add it
-    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const installed = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
-    if (ios && !installed) document.getElementById('ios-install').hidden = false;
+    // "Get the app": the browser's own install where it has one, otherwise the steps for this phone
+    (() => {
+      const ua = navigator.userAgent;
+      const ios = /iP(hone|ad|od)/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const android = /Android/.test(ua);
+      const installed = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+      if (installed) return;                                   // already opened as the app
+      const btn = document.getElementById('get-app');
+      const sheet = document.getElementById('app-sheet');
+      let prompt = null;
+      let done = false;
+      const show = () => {
+        const mode = done ? 'done' : prompt ? 'prompt' : ios ? 'ios' : android ? 'android' : 'desktop';
+        for (const el of sheet.querySelectorAll('[data-for]')) el.hidden = el.dataset.for !== mode;
+        sheet.hidden = false;
+      };
+      const hide = () => { sheet.hidden = true; };
+      btn.hidden = false;
+      btn.addEventListener('click', show);
+      document.getElementById('app-close').addEventListener('click', hide);
+      sheet.addEventListener('click', (e) => { if (e.target === sheet) hide(); });
+      addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+      addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();                                    // keep it for our button instead of a pop-up
+        prompt = e;
+        if (!sheet.hidden) show();
+      });
+      document.getElementById('app-install').addEventListener('click', async () => {
+        if (!prompt) return;
+        prompt.prompt();
+        const choice = await prompt.userChoice.catch(() => null);
+        prompt = null;
+        if (choice && choice.outcome === 'accepted') done = true;
+        show();
+      });
+      addEventListener('appinstalled', () => { done = true; btn.hidden = true; if (!sheet.hidden) show(); });
+      if (new URLSearchParams(location.search).has('install')) show();   // came from "Get the app" on the website
+    })();
   </script>
 </body>
 </html>
