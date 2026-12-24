@@ -425,9 +425,9 @@ window.addEventListener('keydown', (e) => {
   if (k === 'r') loadStage(state.stageIndex);
   if (k === 'j' && crowd) crowd.toggleBigQR();
   if (k === 'q') {
-    perf.auto = false;                                        // you chose: stop adjusting by itself
-    const name = world.setQuality((world.quality + 1) % 3);
+    const name = chooseQuality((world.quality + 1) % 3);      // you chose: stop adjusting by itself
     showToast(`Quality: ${name}`);
+    if (pauser.qLabel) pauser.qLabel();
   }
   if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
 });
@@ -578,8 +578,11 @@ const pauser = {
         <button id="pause-laws" class="pause-alt">Laws</button>
         <button id="pause-room-new" class="pause-alt" hidden>Play with friends privately</button>
         <button id="pause-room-leave" class="pause-link" hidden>Leave, back to the public game</button>
-        <button id="pause-sound" class="pause-alt"></button>
-        <p class="pause-keys">P or Esc resumes, L opens the laws, M mutes</p>
+        <div class="pause-row">
+          <button id="pause-sound" class="pause-alt"></button>
+          <button id="pause-quality" class="pause-alt"></button>
+        </div>
+        <p class="pause-keys">P or Esc resumes, L opens the laws, M mutes, Q changes quality</p>
       </div>
       <div id="laws-drawer" class="hidden">
         <button id="laws-close" class="drawer-close">Back to the run</button>
@@ -624,6 +627,18 @@ const pauser = {
     soundBtn.onclick = () => toggleMute();
     onMuteChange(label);
     label();
+    // graphics quality: Auto picks for this device; tapping steps through Low, Medium and High
+    const qBtn = document.getElementById('pause-quality');
+    const qLabel = () => {
+      const name = World.QUALITY_NAMES[world.quality];
+      qBtn.textContent = perf.auto ? `Quality: auto (${name.toLowerCase()})` : `Quality: ${name.toLowerCase()}`;
+    };
+    qBtn.onclick = () => {
+      chooseQuality(perf.auto ? 0 : world.quality === 2 ? 'auto' : world.quality + 1);
+      qLabel();
+    };
+    this.qLabel = qLabel;
+    qLabel();
     document.getElementById('laws-close').onclick = () => this.closeLaws();
     window.addEventListener('message', (e) => {
       if (e.origin === location.origin && e.data && e.data.type === 'laws:close') this.closeLaws();
@@ -914,7 +929,8 @@ window.addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- automatic quality
 // Watch the frame rate for a few seconds; step quality down while it's too slow, up if there's room.
-const perf = { auto: true, frames: 0, time: 0, warmup: 4, slow: 0, raised: false };
+// ceiling: the highest quality this device has handled; a step down after a step up lowers it for good
+const perf = { auto: true, frames: 0, time: 0, warmup: 4, slow: 0, ceiling: 2 };
 function watchPerformance(dt) {
   if (!perf.auto || document.hidden) return;
   if (perf.warmup > 0) {                 // the first seconds are slow while shaders compile: ignore them
@@ -928,13 +944,31 @@ function watchPerformance(dt) {
   perf.frames = 0;
   perf.time = 0;
   perf.slow = fps < 40 ? perf.slow + 1 : 0;
-  if (perf.slow >= 2 && world.quality > 0) {          // slow twice in a row: step down
+  if (perf.slow >= 2 && world.quality > 0) {          // slow twice in a row: step down, and stay below
     perf.slow = 0;
-    showToast(`Quality: ${world.setQuality(world.quality - 1)} (press Q to change)`);
-  } else if (fps > 55 && world.quality < 2 && !perf.raised) {
-    perf.raised = true;                                // try going up once, so it never flip-flops
+    perf.ceiling = world.quality - 1;
+    showToast(`Quality: ${world.setQuality(world.quality - 1)} (change it on the pause screen)`);
+  } else if (fps > 55 && world.quality < perf.ceiling) {
+    // smooth with room to spare: climb one step and watch again, up to High on phones that can take it
     showToast(`Quality: ${world.setQuality(world.quality + 1)}`);
+    perf.warmup = 1;                                   // new shaders compile after a change: don't count that
   }
+  if (pauser.qLabel) pauser.qLabel();
+}
+
+// a quality picked by hand is remembered on this device; 'auto' hands it back to the frame-rate watcher
+const QUALITY_KEY = 'laws-quality';
+function savedQuality() {
+  try { return localStorage.getItem(QUALITY_KEY); } catch (e) { return null; }
+}
+function chooseQuality(choice) {
+  try { localStorage.setItem(QUALITY_KEY, String(choice)); } catch (e) { /* private mode */ }
+  if (choice === 'auto') {
+    Object.assign(perf, { auto: true, frames: 0, time: 0, warmup: 1, slow: 0, ceiling: 2 });
+    return 'Auto';
+  }
+  perf.auto = false;
+  return world.setQuality(choice);
 }
 
 function showToast(text) {
@@ -984,7 +1018,13 @@ async function start() {
   resize();
   cam.target.set(...state.runner.pos);
   if (!HOST) {
-    world.setQuality(0);             // phones start light; automatic quality raises it if there's room
+    const picked = savedQuality();
+    if (['0', '1', '2'].includes(picked)) {   // chosen by hand before on this device
+      world.setQuality(Number(picked));
+      perf.auto = false;
+    } else {
+      world.setQuality(0);           // phones start light; automatic quality raises it if there's room
+    }
     cam.dist = 7.5;
     const me = await link.start();
     if (!me) {                       // not joined yet: go and join first
