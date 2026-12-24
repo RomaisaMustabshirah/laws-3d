@@ -17,6 +17,9 @@
   <link rel="icon" href="/site/favicon.svg" type="image/svg+xml" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/site/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Laws" />
   <link rel="stylesheet" href="phone.css" />
 </head>
 <body>
@@ -62,6 +65,7 @@
       <p id="join-status" class="status"></p>
     </div>
 
+    <p class="gate-ios" id="ios-install" hidden>On iPhone: tap Share, then <b>Add to Home Screen</b>, and Laws opens like an app.</p>
     <p class="gate-credit">Inspired by the Culling Game, Jujutsu Kaisen. Unofficial fan project. <a href="/privacy">Privacy</a></p>
   </section>
 
@@ -231,6 +235,10 @@
   <div id="notice" class="notice hidden" role="alert"></div>
   <script>
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    // iPhone and iPad in Safari, not yet on the home screen: say how to add it
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const installed = navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+    if (ios && !installed) document.getElementById('ios-install').hidden = false;
   </script>
 </body>
 </html>

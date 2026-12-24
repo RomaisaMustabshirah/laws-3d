@@ -300,6 +300,8 @@ body:has(.gate:not(.hidden)) { background: var(--ink); }
 
 .gate-credit { margin: 26px 0 0; font-size: 11px; color: #6c6357; }
 .gate-credit a { color: inherit; }
+.gate-ios { margin: 20px 0 0; font-size: 13px; line-height: 1.5; color: #a89a82; }
+.gate-ios b { color: #e9e1cf; font-weight: 400; }
 
 /* ---------------------------------------------------------------- laptops and wide screens */
 @media (min-width: 860px) {
@@ -318,6 +320,7 @@ body:has(.gate:not(.hidden)) { background: var(--ink); }
   .hanko { position: static; order: 3; margin-top: 34px; width: 96px; height: 96px; font-size: 68px; }
   .gate .sheet { grid-column: 2; grid-row: 1; margin: 0; align-self: center; }
   .gate-credit { grid-column: 1 / -1; margin-top: 40px; }
+  .gate-ios { grid-column: 1 / -1; }
 
   .screen { max-width: 640px; padding-top: 40px; }
 }
@@ -363,6 +366,7 @@ textarea::placeholder { color: #6c6357; font-family: "Shippori Mincho", serif; f
   .clauses li { margin-bottom: 10px; }
   .vows, .clause-text { font-size: 13px; }
   .gate-credit { grid-column: 1 / -1; margin-top: 12px; }
+  .gate-ios { grid-column: 1 / -1; margin-top: 8px; }
 }
 
 /* ---------------------------------------------------------------- private games */
