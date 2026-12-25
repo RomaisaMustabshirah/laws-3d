@@ -441,13 +441,18 @@ window.addEventListener('blur', () => {
 const TURN_SPEED = 2.8;   // radians per second
 
 // A / D turn the runner, W / S walk forward and back along where it faces.
+const stickSmooth = { x: 0, y: 0 };
 function readInput(dt) {
   let turn = (keys['a'] || keys['arrowleft'] ? 1 : 0) - (keys['d'] || keys['arrowright'] ? 1 : 0);
   let f = (keys['w'] || keys['arrowup'] ? 1 : 0) - (keys['s'] || keys['arrowdown'] ? 1 : 0);
   if (touch) {
-    // thumbstick: sideways turns, up/down walks
-    turn = Math.max(-1, Math.min(1, turn - touch.x));
-    f = Math.max(-1, Math.min(1, f - touch.y));
+    // thumbstick: sideways turns, up/down walks. Eased a little so a twitchy thumb doesn't jerk the view.
+    const ease = Math.min(1, dt * 16);
+    stickSmooth.x += (touch.x - stickSmooth.x) * ease;
+    stickSmooth.y += (touch.y - stickSmooth.y) * ease;
+    if (touch.stickId === null) { stickSmooth.x = 0; stickSmooth.y = 0; }   // letting go stops at once
+    turn = Math.max(-1, Math.min(1, turn - stickSmooth.x));
+    f = Math.max(-1, Math.min(1, f - stickSmooth.y));
     if (touch.takeJump()) jumpBuffer = JUMP_BUFFER;
   }
   if (state.mods.freeze) { turn = 0; f = 0; jumpBuffer = 0; }   // a freeze: nothing moves until it thaws
@@ -489,7 +494,10 @@ function pinchGap() {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 view.addEventListener('pointerdown', (e) => {
-  if (e.pointerType !== 'touch' || e.target.closest('.jump-btn, button, iframe, #laws-drawer, #pause')) return;
+  if (e.pointerType !== 'touch') return;
+  if (e.isPrimary) pinch.pointers.clear();      // first finger down: nothing else can still be touching
+  // the thumbstick and the buttons have their own fingers; a pinch is two fingers anywhere else
+  if (e.target.closest('.stick-zone, .jump-btn, button, iframe, #laws-drawer, #pause')) return;
   pinch.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pinch.pointers.size === 2) {
     pinch.on = true;
@@ -514,6 +522,12 @@ const pinchEnd = (e) => {
 };
 view.addEventListener('pointerup', pinchEnd, true);
 view.addEventListener('pointercancel', pinchEnd, true);
+document.addEventListener('visibilitychange', () => {   // fingers lifted while the page was hidden never report back
+  if (!document.hidden) return;
+  pinch.pointers.clear();
+  pinch.on = false;
+  if (touch) touch.pinching = false;
+});
 
 // + / − buttons
 const zoomBox = document.createElement('div');

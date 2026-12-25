@@ -120,19 +120,23 @@ html, body {
   inset: 0;
   pointer-events: none;
 }
-.stick-zone {
+#touch .stick-zone {
   position: absolute;
   left: 0;
   top: 80px;
   bottom: 0;
   width: 55%;
   pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 .stick-base {
   position: fixed;
-  width: 110px;
-  height: 110px;
-  margin: -55px 0 0 -55px;
+  width: 124px;
+  height: 124px;
+  margin: -62px 0 0 -62px;
   border-radius: 50%;
   border: 2px solid rgba(233, 194, 122, 0.35);
   background: rgba(60, 4, 12, 0.25);
@@ -152,12 +156,18 @@ html, body {
   background: rgba(233, 194, 122, 0.6);
   box-shadow: 0 0 14px rgba(255, 60, 40, 0.6);
 }
-.jump-btn {
+#touch .jump-btn {
+  /* in from the corner, where a thumb rests naturally (the id beats style.css's small-view rule) */
   position: absolute;
-  right: max(22px, env(safe-area-inset-right));
-  bottom: max(26px, env(safe-area-inset-bottom));
-  width: 92px;
-  height: 92px;
+  right: calc(max(env(safe-area-inset-right), 0px) + clamp(40px, 9vw, 110px));
+  bottom: calc(max(env(safe-area-inset-bottom), 0px) + clamp(44px, 14vh, 120px));
+  width: 96px;
+  height: 96px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  font-size: 14px;
   border-radius: 50%;
   border: 2px solid rgba(233, 194, 122, 0.6);
   background: rgba(150, 12, 30, 0.45);
@@ -169,7 +179,16 @@ html, body {
   pointer-events: auto;
   touch-action: none;
 }
+#touch .jump-btn::before {          /* a larger invisible area around the button, so a near miss still jumps */
+  content: "";
+  position: absolute;
+  inset: -26px;
+  border-radius: 50%;
+}
 .jump-btn.down { background: rgba(220, 30, 50, 0.7); transform: scale(0.94); }
+@media (orientation: portrait) {
+  #touch .jump-btn { bottom: calc(max(env(safe-area-inset-bottom), 0px) + clamp(70px, 12vh, 140px)); }
+}
 
 /* on a computer (no touch), hide the on-screen controls — use the keyboard */
 @media (hover: hover) and (pointer: fine) {
