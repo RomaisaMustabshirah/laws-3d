@@ -944,7 +944,7 @@ window.addEventListener('resize', resize);
 // ---------------------------------------------------------------- automatic quality
 // Watch the frame rate for a few seconds; step quality down while it's too slow, up if there's room.
 // ceiling: the highest quality this device has handled; a step down after a step up lowers it for good
-const perf = { auto: true, frames: 0, time: 0, warmup: 4, slow: 0, ceiling: 2 };
+const perf = { auto: true, frames: 0, time: 0, warmup: 2.5, slow: 0, ceiling: 2, worst: 0 };
 function watchPerformance(dt) {
   if (!perf.auto || document.hidden) return;
   if (perf.warmup > 0) {                 // the first seconds are slow while shaders compile: ignore them
@@ -953,16 +953,24 @@ function watchPerformance(dt) {
   }
   perf.frames++;
   perf.time += dt;
-  if (perf.time < 2.5) return;
+  perf.worst = Math.max(perf.worst, dt);
+  if (perf.time < 2) return;
   const fps = perf.frames / perf.time;
+  // Many iPhones (Low Power Mode, some browsers) run every page at a steady 30 frames a second.
+  // That's a ceiling, not the phone struggling: steady 30 counts as smooth, and only below that is slow.
+  const capped30 = fps > 27 && fps < 33 && perf.worst < 0.05;
+  const smooth = fps > 55 || capped30;
+  const slow = capped30 ? false : fps < (perf.cap30 ? 24 : 40);
+  if (capped30) perf.cap30 = true;
   perf.frames = 0;
   perf.time = 0;
-  perf.slow = fps < 40 ? perf.slow + 1 : 0;
+  perf.worst = 0;
+  perf.slow = slow ? perf.slow + 1 : 0;
   if (perf.slow >= 2 && world.quality > 0) {          // slow twice in a row: step down, and stay below
     perf.slow = 0;
     perf.ceiling = world.quality - 1;
     showToast(`Quality: ${world.setQuality(world.quality - 1)} (change it on the pause screen)`);
-  } else if (fps > 55 && world.quality < perf.ceiling) {
+  } else if (smooth && world.quality < perf.ceiling) {
     // smooth with room to spare: climb one step and watch again, up to High on phones that can take it
     showToast(`Quality: ${world.setQuality(world.quality + 1)}`);
     perf.warmup = 1;                                   // new shaders compile after a change: don't count that
@@ -978,7 +986,7 @@ function savedQuality() {
 function chooseQuality(choice) {
   try { localStorage.setItem(QUALITY_KEY, String(choice)); } catch (e) { /* private mode */ }
   if (choice === 'auto') {
-    Object.assign(perf, { auto: true, frames: 0, time: 0, warmup: 1, slow: 0, ceiling: 2 });
+    Object.assign(perf, { auto: true, frames: 0, time: 0, warmup: 1, slow: 0, ceiling: 2, worst: 0, cap30: false });
     return 'Auto';
   }
   perf.auto = false;

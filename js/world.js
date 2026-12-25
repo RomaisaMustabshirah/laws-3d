@@ -120,7 +120,8 @@ export class World {
   setQuality(q) {
     this.quality = Math.max(0, Math.min(2, q));
     const dpr = window.devicePixelRatio || 1;
-    this.pixelRatio = [Math.min(dpr, 0.75), Math.min(dpr, 1), Math.min(dpr, 1.5)][this.quality];
+    // sharper than before at every level: phones have dense screens, and 0.75 looked blurry
+    this.pixelRatio = [Math.min(dpr, 1), Math.min(dpr, 1.5), Math.min(dpr, 2)][this.quality];
     this.renderer.setPixelRatio(this.pixelRatio);
     this.composer.setPixelRatio(this.pixelRatio);
     this.bloom.enabled = this.quality >= 1;
